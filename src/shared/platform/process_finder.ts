@@ -65,9 +65,13 @@ export function formatExecOutcome(
   return `${label}: exit=${exit}` + (detail ? `, error: ${detail.substring(0, 200)}` : "");
 }
 
-// Hide csrf_token values so diagnostic output is safe to paste into a public issue
-function sanitizeDiagnostics(text: string): string {
-  return text.replace(/(--csrf_token[=\s]+)([a-f0-9-]+)/gi, "$1***REDACTED***");
+// Hide sensitive tokens, workspace paths, and OS usernames so diagnostic output is safe for a public issue
+export function sanitizeDiagnostics(text: string): string {
+  return text
+    .replace(/(--csrf_token(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
+    .replace(/(--(?:workspace_id|add-dir)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
+    .replace(/([A-Za-z]:\\Users\\)([^\\\s"']+)/gi, "$1***")
+    .replace(/(\/(?:Users|home)\/)([^/\s"']+)/g, "$1***");
 }
 
 export class ProcessFinder {

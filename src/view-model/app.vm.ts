@@ -346,6 +346,10 @@ export class AppViewModel implements vscode.Disposable {
         }
     }
 
+    isAllowedFilePath(filePath: string): boolean {
+        return this.cacheService.isAllowedFilePath ? this.cacheService.isAllowedFilePath(filePath) : false;
+    }
+
     async deleteFile(filePath: string): Promise<void> {
         const fileName = filePath.split(/[\\/]/).pop() || filePath;
         const deleteLabel = vscode.l10n.t("Delete");

@@ -54,6 +54,17 @@ suite('FeedbackManager Test Suite', () => {
         assert.ok(decodedBody.includes('Related process output: none'), 'Missing diagnostic summary');
     });
 
+    test('getFeedbackUrl should never include partial CSRF token previews in public URLs', () => {
+        const url = FeedbackManager.getFeedbackUrl({
+            ...mockMeta,
+            tokenPreview: '12345678'
+        });
+        const decodedBody = decodeURIComponent(url.path.split('body=')[1].split('&')[0]);
+
+        assert.ok(!decodedBody.includes('12345678'), 'Token preview must not be included in public issue URL');
+        assert.ok(!decodedBody.includes('Token Preview'), 'Token Preview field must not appear in public issue URL');
+    });
+
     test('getFeedbackUrl should include IDE identity and remote environment when provided', () => {
         const url = FeedbackManager.getFeedbackUrl({
             ...mockMeta, ideVersion: '1.107.0', ideName: 'Antigravity',

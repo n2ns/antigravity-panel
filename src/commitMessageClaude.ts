@@ -288,6 +288,24 @@ export function parseLLMResponse(response: LLMResponse): { success: boolean; mes
 
 export type LLMApiFormat = 'ollama-generate' | 'ollama-chat' | 'anthropic' | 'openai';
 
+const LOCAL_ENDPOINT_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+/**
+ * Returns true only when the endpoint is a valid http(s) URL targeting a loopback host.
+ * Exported for testing
+ */
+export function isLocalEndpointUrl(endpoint: string): boolean {
+    try {
+        const url = new URL(endpoint);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+            return false;
+        }
+        return LOCAL_ENDPOINT_HOSTS.has(url.hostname.toLowerCase());
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Decide the request format from the endpoint URL path
  * Exported for testing
@@ -295,6 +313,7 @@ export type LLMApiFormat = 'ollama-generate' | 'ollama-chat' | 'anthropic' | 'op
 export function detectApiFormat(endpoint: string): LLMApiFormat {
     try {
         const url = new URL(endpoint);
+        const hostname = url.hostname.toLowerCase();
         const pathname = url.pathname.replace(/\/+$/, '');
         if (pathname.endsWith('/api/generate')) {
             return 'ollama-generate';
@@ -302,7 +321,7 @@ export function detectApiFormat(endpoint: string): LLMApiFormat {
         if (pathname.endsWith('/api/chat')) {
             return 'ollama-chat';
         }
-        if (pathname.endsWith('/v1/messages') || url.hostname.includes('anthropic')) {
+        if (pathname.endsWith('/v1/messages') || hostname === 'anthropic.com' || hostname.endsWith('.anthropic.com')) {
             return 'anthropic';
         }
         return 'openai';
@@ -329,22 +348,32 @@ export async function callLLMApi(
     endpoint: string
 ): Promise<{ success: boolean; message?: string; error?: string }> {
     try {
+        let parsedUrl: URL;
+        try {
+            parsedUrl = new URL(endpoint);
+        } catch {
+            return { success: false, error: 'Invalid LLM endpoint URL' };
+        }
+        if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+            return { success: false, error: 'LLM endpoint must use HTTP or HTTPS' };
+        }
+        const isLocal = LOCAL_ENDPOINT_HOSTS.has(parsedUrl.hostname.toLowerCase());
+        if (!isLocal && parsedUrl.protocol !== 'https:') {
+            return { success: false, error: 'Remote LLM endpoints must use HTTPS' };
+        }
+
         // Build headers based on endpoint type
         const format = detectApiFormat(endpoint);
         const headers: Record<string, string> = {
             'content-type': 'application/json'
         };
 
-        // Add API key if provided (for cloud services)
-        if (apiKey) {
-            // Detect endpoint type and set appropriate header
+        // Add API key only for remote endpoints (prevents leaking stored cloud keys to localhost)
+        if (apiKey && !isLocal) {
             if (format === 'anthropic') {
                 headers['x-api-key'] = apiKey;
                 headers['anthropic-version'] = '2023-06-01';
-            } else if (endpoint.includes('openai')) {
-                headers['authorization'] = `Bearer ${apiKey}`;
             } else {
-                // Generic API key header for other services
                 headers['authorization'] = `Bearer ${apiKey}`;
             }
         }
@@ -508,7 +537,7 @@ export async function generateCommitMessageCommand(context: vscode.ExtensionCont
 
     // API key is optional for local endpoints
     const apiKey = await getApiKey(context);
-    const isLocalEndpoint = endpoint.includes('localhost') || endpoint.includes('127.0.0.1');
+    const isLocalEndpoint = isLocalEndpointUrl(endpoint);
 
     // Only require API key for non-local endpoints
     if (!apiKey && !isLocalEndpoint) {

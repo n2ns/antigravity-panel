@@ -74,8 +74,7 @@ export class FeedbackManager {
         if (meta.candidateCount !== undefined) diagInfo += `- **${vscode.l10n.t("Candidate Process Count")}**: ${meta.candidateCount}\n`;
         if (meta.parsingInfo) diagInfo += `- **${vscode.l10n.t("Parsing Details")}**: ${meta.parsingInfo}\n`;
         if (meta.attemptDetails) diagInfo += `- **Attempt Details**: ${meta.attemptDetails}\n`;
-        // Enhanced diagnostics v2
-        if (meta.tokenPreview) diagInfo += `- **Token Preview**: ${meta.tokenPreview}...\n`;
+        // Enhanced diagnostics v2 (intentionally omit partial CSRF token previews from public URLs)
         if (meta.portsFromCmdline !== undefined || meta.portsFromNetstat !== undefined) {
             diagInfo += `- **Port Sources**: cmdline=${meta.portsFromCmdline ?? 0}, netstat=${meta.portsFromNetstat ?? 0}\n`;
         }

@@ -87,6 +87,11 @@ export interface ICacheService {
     deleteFile(filePath: string): Promise<void>;
 
     /**
+     * Check whether a file path resides within the managed cache directories
+     */
+    isAllowedFilePath?(filePath: string): boolean;
+
+    /**
      * Dry run of cleanCache: the brain tasks beyond the keepCount most recently active,
      * and orphan conversation files (no brain task) beyond the newest keepCount.
      */
