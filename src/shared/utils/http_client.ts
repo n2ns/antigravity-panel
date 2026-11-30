@@ -7,8 +7,22 @@
 import * as https from "https";
 import * as http from "http";
 import { debugLog } from "./logger";
+import { isPrivateIpv4 } from "./wsl";
 
 export type Protocol = "https" | "http";
+
+/**
+ * Returns true only for loopback addresses or RFC 1918 private IPv4 addresses
+ * (used by WSL2 NAT host connections). Non-local hosts never disable TLS
+ * certificate verification or downgrade from HTTPS to plaintext HTTP.
+ */
+export function isLocalOrPrivateHost(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1");
+  return normalized === "localhost"
+    || normalized === "127.0.0.1"
+    || normalized === "::1"
+    || isPrivateIpv4(normalized);
+}
 
 export interface HttpRequestOptions {
   hostname: string;
@@ -56,17 +70,24 @@ function setCachedProtocol(hostname: string, port: number, protocol: Protocol): 
  */
 export async function httpRequest<T>(options: HttpRequestOptions): Promise<HttpResponse<T>> {
   const { hostname, port, allowFallback = true } = options;
+  const trustedLocal = isLocalOrPrivateHost(hostname);
+  const effectiveAllowFallback = trustedLocal && allowFallback;
+
+  // Non-local hosts always use verified HTTPS and never downgrade to HTTP
+  if (!trustedLocal) {
+    return doRequest<T>(options, "https", false);
+  }
 
   // Check cached protocol
   const cachedProtocol = getCachedProtocol(hostname, port);
 
   // If cached is HTTP, use HTTP directly
   if (cachedProtocol === "http") {
-    return requestWithProtocolFallback<T>(options, "http", "https", allowFallback);
+    return requestWithProtocolFallback<T>(options, "http", "https", effectiveAllowFallback);
   }
 
   // Try HTTPS
-  return requestWithProtocolFallback<T>(options, "https", "http", allowFallback);
+  return requestWithProtocolFallback<T>(options, "https", "http", effectiveAllowFallback);
 }
 
 async function requestWithProtocolFallback<T>(
@@ -77,12 +98,12 @@ async function requestWithProtocolFallback<T>(
 ): Promise<HttpResponse<T>> {
   const { hostname, port } = options;
   try {
-    return await doRequest<T>(options, primaryProtocol);
+    return await doRequest<T>(options, primaryProtocol, true);
   } catch (primaryError) {
     if (allowFallback) {
       debugLog(`${primaryProtocol.toUpperCase()} failed for ${hostname}:${port}, trying ${fallbackProtocol.toUpperCase()} fallback...`);
       try {
-        const result = await doRequest<T>(options, fallbackProtocol);
+        const result = await doRequest<T>(options, fallbackProtocol, true);
         setCachedProtocol(hostname, port, fallbackProtocol);
         debugLog(`${fallbackProtocol.toUpperCase()} fallback succeeded for ${hostname}:${port}`);
         return result;
@@ -97,7 +118,7 @@ async function requestWithProtocolFallback<T>(
 /**
  * Send a single request
  */
-function doRequest<T>(options: HttpRequestOptions, protocol: Protocol): Promise<HttpResponse<T>> {
+function doRequest<T>(options: HttpRequestOptions, protocol: Protocol, allowSelfSigned: boolean): Promise<HttpResponse<T>> {
   const { hostname, port, path, method, headers = {}, body, timeout = 5000 } = options;
 
   return new Promise((resolveOnce, rejectOnce) => {
@@ -118,11 +139,10 @@ function doRequest<T>(options: HttpRequestOptions, protocol: Protocol): Promise<
       },
       timeout,
       agent: false, // Bypass any global agents/proxies to ensure direct connection to localhost/IP
-      // SECURITY NOTE: rejectUnauthorized: false is intentional and safe here because:
-      // - Communication is strictly localhost (127.0.0.1) only
-      // - The Antigravity Language Server is a fully trusted local process
-      // - Self-signed certificates are common in local dev environments
-      ...(protocol === "https" ? { rejectUnauthorized: false } : {}),
+      // SECURITY NOTE: rejectUnauthorized: false is permitted ONLY when allowSelfSigned is true
+      // (verified loopback or RFC 1918 WSL host IP) so local self-signed certs work without
+      // weakening TLS verification for remote hosts.
+      ...(protocol === "https" && allowSelfSigned ? { rejectUnauthorized: false } : {}),
     };
 
     const req = requestModule.request(requestOptions, (res) => {

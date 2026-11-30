@@ -77,22 +77,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   };
   infoLog(`IDE identity: ${JSON.stringify(ideIdentity)}`);
 
-  // A standalone agy CLI reads its local server CSRF token from the environment at startup.
-  // Inject a stable extension-owned token into integrated terminals so the panel can connect
-  // to an agy CLI started there (e.g. in plain VS Code without the Antigravity IDE backend).
-  const CLI_TOKEN_KEY = "tfa.agyCliCsrfToken";
-  let cliCsrfToken = context.globalState.get<string>(CLI_TOKEN_KEY);
-  if (!cliCsrfToken) {
-    cliCsrfToken = randomUUID();
-    // Not awaited: Phase 1 command registration must not wait on, or fail with, a storage write
-    context.globalState.update(CLI_TOKEN_KEY, cliCsrfToken).then(undefined, (err: unknown) =>
-      warnLog(`Failed to persist the agy CLI token: ${err instanceof Error ? err.message : String(err)}`));
-  }
-  context.environmentVariableCollection.replace(AGY_CLI_CSRF_ENV, cliCsrfToken);
-  const createProcessFinder = () => new ProcessFinder({ cliCsrfToken });
-
   // Outside Antigravity (e.g. VS Code) the panel works with the agy CLI, so hints name the CLI
   const isAntigravity = isAntigravityApp(vscode.env.appName);
+
+  // A standalone agy CLI reads its local server CSRF token from the environment at startup.
+  // Only inject an extension-owned token into integrated terminals outside Antigravity IDE
+  // (e.g. plain VS Code without the IDE backend) so Antigravity IDE terminals stay clean.
+  let cliCsrfToken: string | undefined;
+  if (!isAntigravity) {
+    const CLI_TOKEN_KEY = "tfa.agyCliCsrfToken";
+    cliCsrfToken = context.globalState.get<string>(CLI_TOKEN_KEY);
+    if (!cliCsrfToken) {
+      cliCsrfToken = randomUUID();
+      // Not awaited: Phase 1 command registration must not wait on, or fail with, a storage write
+      context.globalState.update(CLI_TOKEN_KEY, cliCsrfToken).then(undefined, (err: unknown) =>
+        warnLog(`Failed to persist the agy CLI token: ${err instanceof Error ? err.message : String(err)}`));
+    }
+    context.environmentVariableCollection.replace(AGY_CLI_CSRF_ENV, cliCsrfToken);
+  } else {
+    context.environmentVariableCollection.delete(AGY_CLI_CSRF_ENV);
+  }
+  const createProcessFinder = () => new ProcessFinder(cliCsrfToken ? { cliCsrfToken } : {});
   // Shows Antigravity-only commands (restart, reset, Auto-Accept) in the command palette
   void vscode.commands.executeCommand("setContext", "tfa.antigravity", isAntigravity);
   const authFailedMessage = () => isAntigravity

@@ -140,6 +140,7 @@ export class CacheService implements ICacheService {
     async getTaskFiles(taskId: string): Promise<FileItem[]> {
         if (!this.isValidId(taskId)) return [];
         const taskPath = path.join(this.baseBrainDir, taskId);
+        if (!taskPath.startsWith(this.baseBrainDir + path.sep)) return [];
         return this.getFilesRecursive(taskPath, taskPath);
     }
 
@@ -194,15 +195,23 @@ export class CacheService implements ICacheService {
     }
 
     /**
-     * Delete a single file safely
+     * Check whether a file path resides inside the allowed cache directories
      */
-    async deleteFile(filePath: string): Promise<void> {
+    isAllowedFilePath(filePath: string): boolean {
         const resolvedPath = path.resolve(filePath);
         const isUnderBrain = resolvedPath.startsWith(this.baseBrainDir + path.sep);
         const isUnderContexts = resolvedPath.startsWith(this.baseCodeContextsDir + path.sep);
         const isUnderConversations = resolvedPath.startsWith(this.baseConversationsDir + path.sep);
 
-        if (!isUnderBrain && !isUnderContexts && !isUnderConversations) {
+        return isUnderBrain || isUnderContexts || isUnderConversations;
+    }
+
+    /**
+     * Delete a single file safely
+     */
+    async deleteFile(filePath: string): Promise<void> {
+        const resolvedPath = path.resolve(filePath);
+        if (!this.isAllowedFilePath(resolvedPath)) {
             throw new Error('Access denied: file lies outside allowed cache directories.');
         }
 
@@ -458,10 +467,10 @@ export class CacheService implements ICacheService {
 
     /**
      * Validates an ID to prevent path traversal attacks.
-     * Only allows alphanumeric characters, hyphens, underscores, and dots.
+     * Only allows alphanumeric characters, hyphens, underscores, and dots (excluding dot-segments).
      */
     private isValidId(id: string): boolean {
-        return /^[a-zA-Z0-9_.-]+$/.test(id) && id.length > 0 && id.length < 128;
+        return /^[a-zA-Z0-9_.-]+$/.test(id) && id !== '.' && id !== '..' && !id.includes('..') && id.length > 0 && id.length < 128;
     }
 
     private getCodeContextBaseName(fileName: string): string | null {

@@ -10,7 +10,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import * as vscode from 'vscode';
 import {
-    truncateDiff, buildClaudePrompt, parseLLMResponse, detectApiFormat, callLLMApi, getStagedDiff,
+    truncateDiff, buildClaudePrompt, parseLLMResponse, detectApiFormat, isLocalEndpointUrl, callLLMApi, getStagedDiff,
     applyCommitMessageToScm, getWorkspaceRoot
 } from '../../commitMessageClaude';
 
@@ -260,6 +260,24 @@ suite('Commit Message Claude Test Suite', () => {
             assert.strictEqual(detectApiFormat('not a url anthropic'), 'anthropic');
             assert.strictEqual(detectApiFormat('not a url'), 'openai');
         });
+
+        test('should not treat spoofed hostnames containing anthropic as Anthropic API', () => {
+            assert.strictEqual(detectApiFormat('https://anthropic.attacker.example/v1/chat'), 'openai');
+            assert.strictEqual(detectApiFormat('https://notanthropic.com/v1/chat'), 'openai');
+        });
+    });
+
+    suite('isLocalEndpointUrl', () => {
+        test('accepts loopback http(s) URLs and rejects remote or spoofed URLs', () => {
+            assert.strictEqual(isLocalEndpointUrl('http://localhost:11434/api/generate'), true);
+            assert.strictEqual(isLocalEndpointUrl('http://127.0.0.1:8080/v1/chat/completions'), true);
+            assert.strictEqual(isLocalEndpointUrl('http://[::1]:11434/api/generate'), true);
+
+            assert.strictEqual(isLocalEndpointUrl('https://attacker.example/?localhost'), false);
+            assert.strictEqual(isLocalEndpointUrl('https://localhost.attacker.example/api'), false);
+            assert.strictEqual(isLocalEndpointUrl('file:///localhost/etc/passwd'), false);
+            assert.strictEqual(isLocalEndpointUrl('not a url'), false);
+        });
     });
 
     suite('callLLMApi request body', () => {
@@ -327,6 +345,29 @@ suite('Commit Message Claude Test Suite', () => {
             assert.deepStrictEqual(JSON.parse(String(calls[0].init.body)), {
                 model: 'llama3.2', messages: [{ role: 'user', content: 'p' }], stream: false
             });
+        });
+
+        test('does not send stored API key to local endpoints', async () => {
+            stubFetch({ response: 'feat: local' });
+            const result = await callLLMApi('p', 'llama3.2', 'sk-ant-secret', 'http://localhost:11434/api/generate');
+
+            assert.strictEqual(result.success, true);
+            const headers = calls[0].init.headers as Record<string, string>;
+            assert.strictEqual(headers['authorization'], undefined);
+            assert.strictEqual(headers['x-api-key'], undefined);
+        });
+
+        test('rejects plaintext HTTP and non-HTTP schemes for remote endpoints', async () => {
+            stubFetch({ choices: [{ message: { content: 'feat: x' } }] });
+
+            const httpResult = await callLLMApi('p', 'gpt-4', 'sk-test', 'http://api.openai.com/v1/chat/completions');
+            assert.strictEqual(httpResult.success, false);
+            assert.ok(httpResult.error?.includes('HTTPS'));
+            assert.strictEqual(calls.length, 0);
+
+            const fileResult = await callLLMApi('p', 'gpt-4', 'sk-test', 'file:///etc/passwd');
+            assert.strictEqual(fileResult.success, false);
+            assert.strictEqual(calls.length, 0);
         });
     });
 
