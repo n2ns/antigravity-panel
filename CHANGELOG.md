@@ -1,5 +1,23 @@
 # Change Log
 
+## [2.9.0] - 2026-12-08
+
+### Added
+
+- **Status Bar Customization & Primary Quota Window** ([#236](https://github.com/n2ns/antigravity-panel/issues/236)): Added `tfa.status.quotaWindow` (`5h`, `weekly`, or `both`), `tfa.status.hiddenPools`, `tfa.status.showCredits`, and `tfa.dashboard.primaryQuotaWindow` (`5h` or `weekly`) so you can choose which quota windows, pools, and credits appear in the status bar and swap the sidebar gauge between the 5-hour and weekly limits.
+- **Subagent & Parallel Agent Context Windows** ([#228](https://github.com/n2ns/antigravity-panel/issues/228)): The `Context` card now lists context usage and running status for active or recent subagents of the current conversation and parallel top-level agents (up to 6, excluding killed subagents).
+- **Gemini 4 Neon & Carbon Support**: Added Gemini 4 Neon, Gemini 4 Carbon, and their Orchestrator variants, updated Orchestrator (Argon) (`M681`) matching, and merged Argon into the shared Gemini quota pool. Thanks to @phanuphon in [#229](https://github.com/n2ns/antigravity-panel/pull/229).
+
+### Security
+
+- **Settings Scopes, Network & Path Hardening**: Enforced HTTPS for remote commit-message endpoints (keeping stored API keys off local and private-network hosts), tightened IPv4/IPv6 loopback and RFC 1918 host validation, hardened cache symlink/path boundaries and WAL-safe context deletion, restricted Auto-Accept CDP expanders against code blocks, links, and destructive actions, and tightened diagnostics redaction. Thanks to @Csanad-Balla in [#234](https://github.com/n2ns/antigravity-panel/pull/234).
+
+### Fixed
+
+- **Weekly Limit Fallback When 5-Hour Bucket Is Disabled**: When Antigravity disables a pool's 5-hour bucket after its weekly limit is reached, gauges, the status bar, and model view fall back cleanly to the weekly limit and reset countdown without polluting history or triggering false reset notifications.
+- **Cache, Connection & Platform Reliability**: Preferred Antigravity 2.6+ `~/.gemini/antigravity` cache directories (falling back to legacy `antigravity-ide`), fixed orphan-only auto-clean notifications and stale tree file caches on clean/collapse, hardened workspace-isolated process and hub discovery (including reading hub discovery ports when `--csrf_token` is passed on CLI), fixed `refreshNow()` reconnection and `workspace_mismatch` hints, improved Windows/Linux port parsing, IPv6 request hostnames, WSL multi-nameserver and `/root/.gemini` discovery, multi-window quota history merging, and post-reset prediction bucketing.
+- **Webview, UI & Localization**: Fixed sidebar webview listener cleanup on dispose/re-resolve, clamped chart gradients, keyed tree selection state, detached tooltip cleanup, `SemiArc` `N/A` formatting, `QuotaPie` `Ready` 100% sync, narrow-sidebar footer layout, duplicate config-file error popups, startup status-bar detecting tooltip, context compression revert false triggers, stale user/credit clearing, cancellable commit-message generation with timeout, and localization consistency across all 15 supported languages.
+
 ## [2.8.5] - 2026-11-16
 
 ### Added
