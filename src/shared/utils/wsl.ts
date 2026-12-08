@@ -23,16 +23,35 @@ export function isWsl(
 }
 
 /**
+ * Strictly parses a dotted-decimal IPv4 address, rejecting leading zeros
+ * (which OS resolvers treat as octal, e.g. 010.0.0.1 -> 8.0.0.1).
+ */
+export function parseStrictIpv4(ip: string): [number, number, number, number] | null {
+    const parts = ip.split('.');
+    if (parts.length !== 4) {
+        return null;
+    }
+    const octets: number[] = [];
+    for (const p of parts) {
+        if (!/^(?:0|[1-9]\d{0,2})$/.test(p)) {
+            return null;
+        }
+        const n = Number(p);
+        if (n < 0 || n > 255) {
+            return null;
+        }
+        octets.push(n);
+    }
+    return [octets[0], octets[1], octets[2], octets[3]];
+}
+
+/**
  * Returns true only for valid RFC 1918 private IPv4 addresses (10/8, 172.16/12, 192.168/16).
  * Prevents probing custom public DNS servers (e.g. 1.1.1.1, 8.8.8.8) with local CSRF tokens.
  */
 export function isPrivateIpv4(ip: string): boolean {
-    const parts = ip.split('.');
-    if (parts.length !== 4) {
-        return false;
-    }
-    const octets = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : -1));
-    if (octets.some((n) => n < 0 || n > 255)) {
+    const octets = parseStrictIpv4(ip);
+    if (!octets) {
         return false;
     }
     const [a, b] = octets;

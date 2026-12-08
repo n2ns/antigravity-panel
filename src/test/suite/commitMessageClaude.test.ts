@@ -276,6 +276,11 @@ suite('Commit Message Claude Test Suite', () => {
             assert.strictEqual(isLocalEndpointUrl('http://10.0.0.5:11434/api/generate'), true);
             assert.strictEqual(isLocalEndpointUrl('http://172.16.0.2:11434/api/generate'), true);
 
+            assert.strictEqual(isLocalEndpointUrl('http://127.0.0.2:11434/api/generate'), true);
+            assert.strictEqual(isLocalEndpointUrl('http://localhost.:11434/api/generate'), true);
+            assert.strictEqual(isLocalEndpointUrl('http://[::ffff:127.0.0.1]:11434/api/generate'), true);
+
+            assert.strictEqual(isLocalEndpointUrl('http://[::ffff:8.8.8.8]:11434/api/generate'), false);
             assert.strictEqual(isLocalEndpointUrl('http://8.8.8.8:11434/api/generate'), false);
             assert.strictEqual(isLocalEndpointUrl('http://172.32.0.1:11434/api/generate'), false);
             assert.strictEqual(isLocalEndpointUrl('https://attacker.example/?localhost'), false);
@@ -370,6 +375,22 @@ suite('Commit Message Claude Test Suite', () => {
             const headers = calls[0].init.headers as Record<string, string>;
             assert.strictEqual(headers['authorization'], undefined);
             assert.strictEqual(headers['x-api-key'], undefined);
+        });
+
+        test('does not send stored API key to loopback aliases over HTTPS', async () => {
+            for (const url of [
+                'https://127.0.0.2:11434/api/generate',
+                'https://localhost.:11434/api/generate',
+                'https://[::ffff:127.0.0.1]:11434/api/generate'
+            ]) {
+                stubFetch({ response: 'feat: loopback' });
+                const result = await callLLMApi('p', 'llama3.2', 'sk-ant-secret', url);
+
+                assert.strictEqual(result.success, true, url);
+                const headers = calls[0].init.headers as Record<string, string>;
+                assert.strictEqual(headers['authorization'], undefined, url);
+                assert.strictEqual(headers['x-api-key'], undefined, url);
+            }
         });
 
         test('rejects plaintext HTTP and non-HTTP schemes for remote endpoints', async () => {

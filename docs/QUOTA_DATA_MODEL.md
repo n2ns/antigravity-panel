@@ -180,7 +180,7 @@ For each configured quota pool:
   - `resetTime`: the formatted time until the 5-hour reset.
   - `resetDate`: the 5-hour reset timestamp.
   - `hasData`: `true`.
-- Fallback for pools without a 5-hour summary bucket (e.g. Argon or older servers):
+- Fallback for pools without a 5-hour summary bucket (e.g. pools without `fiveHourBucketId` or older servers):
   - `remaining`: the lowest remaining percentage among models belonging to the pool.
   - `resetTime`: the reset time of the lowest-remaining model in the pool.
   - `hasData`: at least one model row exists in the pool.

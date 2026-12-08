@@ -103,13 +103,24 @@ suite('HttpClient Test Suite', function () {
 
     test('isLocalOrPrivateHost accepts loopback and RFC 1918 hosts and rejects public hosts', () => {
         assert.strictEqual(isLocalOrPrivateHost('127.0.0.1'), true);
+        assert.strictEqual(isLocalOrPrivateHost('127.0.0.2'), true);
         assert.strictEqual(isLocalOrPrivateHost('localhost'), true);
+        assert.strictEqual(isLocalOrPrivateHost('localhost.'), true);
         assert.strictEqual(isLocalOrPrivateHost('::1'), true);
         assert.strictEqual(isLocalOrPrivateHost('[::1]'), true);
         assert.strictEqual(isLocalOrPrivateHost('172.19.16.1'), true);
         assert.strictEqual(isLocalOrPrivateHost('192.168.1.5'), true);
         assert.strictEqual(isLocalOrPrivateHost('10.0.0.2'), true);
+        assert.strictEqual(isLocalOrPrivateHost('::ffff:127.0.0.1'), true);
+        assert.strictEqual(isLocalOrPrivateHost('[::ffff:7f00:1]'), true);
+        assert.strictEqual(isLocalOrPrivateHost('::ffff:192.168.1.10'), true);
+        assert.strictEqual(isLocalOrPrivateHost('[::ffff:c0a8:10a]'), true);
 
+        assert.strictEqual(isLocalOrPrivateHost('010.0.0.1'), false);
+        assert.strictEqual(isLocalOrPrivateHost('0172.020.0.1'), false);
+        assert.strictEqual(isLocalOrPrivateHost('::ffff:8.8.8.8'), false);
+        assert.strictEqual(isLocalOrPrivateHost('[::ffff:808:808]'), false);
+        assert.strictEqual(isLocalOrPrivateHost('localhost..'), false);
         assert.strictEqual(isLocalOrPrivateHost('example.com'), false);
         assert.strictEqual(isLocalOrPrivateHost('localhost.example.com'), false);
         assert.strictEqual(isLocalOrPrivateHost('8.8.8.8'), false);

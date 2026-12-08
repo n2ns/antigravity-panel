@@ -76,6 +76,11 @@ nameserver 10.255.255.254
             assert.strictEqual(getWslHostIp(() => 'nameserver 1.1.1.1\n'), null);
             assert.strictEqual(getWslHostIp(() => 'nameserver 127.0.0.53\n'), null);
         });
+
+        test('should return null for octal / leading-zero IPv4 entries', () => {
+            assert.strictEqual(getWslHostIp(() => 'nameserver 010.0.0.1\n'), null);
+            assert.strictEqual(getWslHostIp(() => 'nameserver 0172.020.0.1\n'), null);
+        });
     });
 
     suite('isPrivateIpv4', () => {
@@ -91,6 +96,10 @@ nameserver 10.255.255.254
             assert.strictEqual(isPrivateIpv4('127.0.0.1'), false);
             assert.strictEqual(isPrivateIpv4('999.168.1.1'), false);
             assert.strictEqual(isPrivateIpv4('example.com'), false);
+            assert.strictEqual(isPrivateIpv4('010.0.0.1'), false);
+            assert.strictEqual(isPrivateIpv4('0172.020.0.1'), false);
+            assert.strictEqual(isPrivateIpv4('192.168.001.1'), false);
+            assert.strictEqual(isPrivateIpv4('10.00.0.1'), false);
         });
     });
 });

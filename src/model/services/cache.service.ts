@@ -21,6 +21,23 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 type ConversationFile = { path: string; size: number; mtime: number };
 
 /**
+ * Returns true only when `candidatePath` is strictly inside `baseDir`.
+ * Exported for testing case-insensitive Windows path comparisons.
+ */
+export function isPathWithinDirectory(
+    candidatePath: string,
+    baseDir: string,
+    caseInsensitive: boolean = process.platform === 'win32'
+): boolean {
+    const resolvedBase = path.resolve(baseDir);
+    const resolvedCandidate = path.resolve(candidatePath);
+    const normBase = caseInsensitive ? resolvedBase.toLowerCase() : resolvedBase;
+    const normCandidate = caseInsensitive ? resolvedCandidate.toLowerCase() : resolvedCandidate;
+    const prefix = normBase.endsWith(path.sep) ? normBase : normBase + path.sep;
+    return normCandidate.startsWith(prefix);
+}
+
+/**
  * CacheService implementation
  */
 export class CacheService implements ICacheService {
@@ -29,9 +46,9 @@ export class CacheService implements ICacheService {
     private baseCodeContextsDir: string;
 
     constructor(brainDir?: string, conversationsDir?: string, codeContextsDir?: string) {
-        this.baseBrainDir = brainDir || getBrainDir();
-        this.baseConversationsDir = conversationsDir || getConversationsDir();
-        this.baseCodeContextsDir = codeContextsDir || getCodeContextsDir();
+        this.baseBrainDir = path.resolve(brainDir || getBrainDir());
+        this.baseConversationsDir = path.resolve(conversationsDir || getConversationsDir());
+        this.baseCodeContextsDir = path.resolve(codeContextsDir || getCodeContextsDir());
     }
 
     // ==================== ICacheService Implementation ====================
@@ -140,7 +157,7 @@ export class CacheService implements ICacheService {
     async getTaskFiles(taskId: string): Promise<FileItem[]> {
         if (!this.isValidId(taskId)) return [];
         const taskPath = path.join(this.baseBrainDir, taskId);
-        if (!taskPath.startsWith(this.baseBrainDir + path.sep)) return [];
+        if (!this.isInsideBaseDir(taskPath, this.baseBrainDir)) return [];
         return this.getFilesRecursive(taskPath, taskPath);
     }
 
@@ -169,7 +186,7 @@ export class CacheService implements ICacheService {
         if (!this.isValidId(taskId)) return;
         const taskPath = path.join(this.baseBrainDir, taskId);
         // Guard: resolved path must stay inside baseBrainDir
-        if (!taskPath.startsWith(this.baseBrainDir + path.sep)) return;
+        if (!this.isInsideBaseDir(taskPath, this.baseBrainDir)) return;
         await fs.promises.rm(taskPath, { recursive: true, force: true });
 
         // Also delete the conversation files; keep -wal / -shm if the .db could not be deleted
@@ -195,15 +212,51 @@ export class CacheService implements ICacheService {
     }
 
     /**
+     * Resolves symlinks along `targetPath` (walking up to the nearest existing ancestor
+     * when the leaf does not exist yet). Returns null for dangling symlinks.
+     */
+    private resolveRealPath(targetPath: string): string | null {
+        let current = path.resolve(targetPath);
+        const trailing: string[] = [];
+
+        for (;;) {
+            try {
+                const real = fs.realpathSync(current);
+                return trailing.length > 0 ? path.join(real, ...trailing.reverse()) : real;
+            } catch {
+                try {
+                    if (fs.lstatSync(current).isSymbolicLink()) {
+                        return null;
+                    }
+                } catch {
+                    // Segment does not exist yet; keep walking up
+                }
+                const parent = path.dirname(current);
+                if (parent === current) {
+                    return path.resolve(targetPath);
+                }
+                trailing.push(path.basename(current));
+                current = parent;
+            }
+        }
+    }
+
+    private isInsideBaseDir(targetPath: string, baseDir: string): boolean {
+        const realTarget = this.resolveRealPath(targetPath);
+        const realBase = this.resolveRealPath(baseDir);
+        if (!realTarget || !realBase) {
+            return false;
+        }
+        return isPathWithinDirectory(realTarget, realBase);
+    }
+
+    /**
      * Check whether a file path resides inside the allowed cache directories
      */
     isAllowedFilePath(filePath: string): boolean {
-        const resolvedPath = path.resolve(filePath);
-        const isUnderBrain = resolvedPath.startsWith(this.baseBrainDir + path.sep);
-        const isUnderContexts = resolvedPath.startsWith(this.baseCodeContextsDir + path.sep);
-        const isUnderConversations = resolvedPath.startsWith(this.baseConversationsDir + path.sep);
-
-        return isUnderBrain || isUnderContexts || isUnderConversations;
+        return this.isInsideBaseDir(filePath, this.baseBrainDir)
+            || this.isInsideBaseDir(filePath, this.baseCodeContextsDir)
+            || this.isInsideBaseDir(filePath, this.baseConversationsDir);
     }
 
     /**

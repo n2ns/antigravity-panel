@@ -7,9 +7,16 @@
 import * as https from "https";
 import * as http from "http";
 import { debugLog } from "./logger";
-import { isPrivateIpv4 } from "./wsl";
+import { parseStrictIpv4 } from "./wsl";
 
 export type Protocol = "https" | "http";
+
+function isLoopbackOrPrivateIpv4Octets(a: number, b: number): boolean {
+  return a === 127
+    || a === 10
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168);
+}
 
 /**
  * Returns true only for loopback addresses or RFC 1918 private IPv4 addresses
@@ -18,10 +25,32 @@ export type Protocol = "https" | "http";
  */
 export function isLocalOrPrivateHost(hostname: string): boolean {
   const normalized = hostname.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1");
-  return normalized === "localhost"
-    || normalized === "127.0.0.1"
-    || normalized === "::1"
-    || isPrivateIpv4(normalized);
+  const hostNoDot = normalized.endsWith(".") ? normalized.slice(0, -1) : normalized;
+  if (hostNoDot === "localhost" || normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") {
+    return true;
+  }
+
+  const ipv4Octets = parseStrictIpv4(normalized);
+  if (ipv4Octets) {
+    return isLoopbackOrPrivateIpv4Octets(ipv4Octets[0], ipv4Octets[1]);
+  }
+
+  if (normalized.startsWith("::ffff:")) {
+    const mappedSuffix = normalized.slice("::ffff:".length);
+    const mappedIpv4 = parseStrictIpv4(mappedSuffix);
+    if (mappedIpv4) {
+      return isLoopbackOrPrivateIpv4Octets(mappedIpv4[0], mappedIpv4[1]);
+    }
+    const hexMatch = mappedSuffix.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hexMatch) {
+      const hi = parseInt(hexMatch[1], 16);
+      const a = (hi >> 8) & 0xff;
+      const b = hi & 0xff;
+      return isLoopbackOrPrivateIpv4Octets(a, b);
+    }
+  }
+
+  return false;
 }
 
 export interface HttpRequestOptions {

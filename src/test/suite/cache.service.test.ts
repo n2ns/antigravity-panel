@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as sinon from 'sinon';
-import { CacheService } from '../../model/services/cache.service';
+import { CacheService, isPathWithinDirectory } from '../../model/services/cache.service';
 
 /** Deterministic UUID for a readable test name: tasks and conversations are UUID-named */
 function u(name: string): string {
@@ -123,6 +123,61 @@ suite('CacheService Test Suite', () => {
         assert.strictEqual(cacheService.isAllowedFilePath(path.join(conversationsDir, 'a.pb')), true);
         assert.strictEqual(cacheService.isAllowedFilePath(path.join(tempDir, 'outside.txt')), false);
         assert.strictEqual(cacheService.isAllowedFilePath(path.join(brainDir, '..', 'outside.txt')), false);
+    });
+
+    test('normalizes base directories with trailing separators and checks Windows case-insensitive boundaries', async () => {
+        const taskId = u('trailing-sep-task');
+        const insideFile = path.join(brainDir, taskId, 'task.md');
+        await fs.promises.mkdir(path.dirname(insideFile), { recursive: true });
+        await fs.promises.writeFile(insideFile, '# Task');
+
+        const trailingSepService = new CacheService(
+            brainDir + path.sep,
+            conversationsDir + path.sep,
+            contextsDir + path.sep
+        );
+        assert.strictEqual(trailingSepService.isAllowedFilePath(insideFile), true);
+        assert.strictEqual((await trailingSepService.getTaskFiles(taskId)).length, 1);
+
+        assert.strictEqual(isPathWithinDirectory('/tmp/Brain/task/a.md', '/tmp/brain', true), true);
+        assert.strictEqual(isPathWithinDirectory('/tmp/Brain/task/a.md', '/tmp/brain', false), false);
+        assert.strictEqual(isPathWithinDirectory('/tmp/brain-other/a.md', '/tmp/brain', true), false);
+    });
+
+    test('isAllowedFilePath and deleteFile block symlink escapes outside cache directories', async function (this: Mocha.Context) {
+        const outsideDir = path.join(tempDir, 'outside-dir');
+        const outsideFile = path.join(tempDir, 'outside-secret.txt');
+        const outsideDirFile = path.join(outsideDir, 'secret.txt');
+        await fs.promises.mkdir(outsideDir, { recursive: true });
+        await fs.promises.writeFile(outsideFile, 'secret');
+        await fs.promises.writeFile(outsideDirFile, 'dir-secret');
+
+        const taskDir = path.join(brainDir, u('symlink-task'));
+        await fs.promises.mkdir(taskDir, { recursive: true });
+        const fileLink = path.join(taskDir, 'escape.md');
+        const dirLink = path.join(taskDir, 'escape-dir');
+        const danglingLink = path.join(taskDir, 'dangling.md');
+
+        try {
+            await fs.promises.symlink(outsideFile, fileLink);
+            await fs.promises.symlink(outsideDir, dirLink, process.platform === 'win32' ? 'junction' : 'dir');
+            await fs.promises.symlink(path.join(tempDir, 'nonexistent-outside.txt'), danglingLink);
+        } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code === 'EPERM' || code === 'EACCES') {
+                return this.skip();
+            }
+            throw err;
+        }
+
+        assert.strictEqual(cacheService.isAllowedFilePath(fileLink), false);
+        assert.strictEqual(cacheService.isAllowedFilePath(path.join(dirLink, 'secret.txt')), false);
+        assert.strictEqual(cacheService.isAllowedFilePath(danglingLink), false);
+
+        await assert.rejects(cacheService.deleteFile(fileLink), /Access denied/);
+        await assert.rejects(cacheService.deleteFile(path.join(dirLink, 'secret.txt')), /Access denied/);
+        await assert.doesNotReject(fs.promises.access(outsideFile));
+        await assert.doesNotReject(fs.promises.access(outsideDirFile));
     });
 
     suite('cleanCache selection', () => {
