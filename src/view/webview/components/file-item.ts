@@ -14,6 +14,9 @@ export class FileItemComponent extends LitElement {
   @property({ type: String })
   path = '';
 
+  @property({ type: Boolean })
+  selected = false;
+
   // Light DOM mode
   createRenderRoot() { return this; }
 
@@ -43,7 +46,7 @@ export class FileItemComponent extends LitElement {
 
   protected render() {
     return html`
-      <div class="file" @click=${this._onClick}>
+      <div class="file ${this.selected ? 'selected' : ''}" @click=${this._onClick}>
         <i class="${this._getIconClass()}"></i>
         <span class="file-name">${this.name}</span>
         <div class="file-actions">

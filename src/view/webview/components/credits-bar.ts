@@ -34,11 +34,14 @@ export class CreditsBar extends LitElement {
       return html``;
     }
 
+    const availText = (v: number | string) => (t.creditsAvailable || 'Available: {0}').replace('{0}', String(v));
+    const limitText = (v: number | string) => (t.creditsLimit || 'Limit: {0}').replace('{0}', String(v));
+
     return html`
       <div class="credits-bar">
         ${showPromptCredits || showFlowCredits ? html`<div class="credits-title">AI Credits</div>` : ''}
         ${showPromptCredits && promptCredits ? html`
-          <div class="credit-item" data-tooltip="${t.promptTooltip || 'Reasoning Credits: Consumed by conversation input and result generation (thinking).'}\nAvailable: ${promptCredits.available}\nLimit: ${promptCredits.monthly}">
+          <div class="credit-item" data-tooltip="${t.promptTooltip || 'Reasoning Credits: Consumed by conversation input and result generation (thinking).'}\n${availText(promptCredits.available)}\n${limitText(promptCredits.monthly)}">
             <div class="credit-header">
               <span class="credit-label">${t.promptCredits || 'Prompt'}</span>
               <span class="credit-value">${formatted.promptAvailable}/${formatted.promptMonthly}</span>
@@ -49,7 +52,7 @@ export class CreditsBar extends LitElement {
           </div>
         ` : ''}
         ${showFlowCredits && flowCredits ? html`
-          <div class="credit-item" data-tooltip="${t.flowTooltip || 'Execution Credits: Consumed by steps during search, modification, and command execution (operation).'}\nAvailable: ${flowCredits.available}\nLimit: ${flowCredits.monthly}">
+          <div class="credit-item" data-tooltip="${t.flowTooltip || 'Execution Credits: Consumed by steps during search, modification, and command execution (operation).'}\n${availText(flowCredits.available)}\n${limitText(flowCredits.monthly)}">
             <div class="credit-header">
               <span class="credit-label">${t.flowCredits || 'Flow'}</span>
               <span class="credit-value">${formatted.flowAvailable}/${formatted.flowMonthly}</span>
@@ -61,8 +64,11 @@ export class CreditsBar extends LitElement {
         ` : ''}
         ${userCredits ? userCredits.map(c => {
           const label = c.creditType.split('_').map(w => w.toLowerCase() === 'ai' ? 'AI' : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+          const tooltip = (t.userCreditsTooltip || '{0} Credits\nAvailable: {1}')
+            .replace('{0}', label)
+            .replace('{1}', String(c.creditAmount));
           return html`
-            <div class="credit-item" data-tooltip="${label} Credits\nAvailable: ${c.creditAmount}">
+            <div class="credit-item" data-tooltip="${tooltip}">
               <div class="credit-header">
                 <span class="credit-label">${label}</span>
                 <span class="credit-value">${c.creditAmount}</span>

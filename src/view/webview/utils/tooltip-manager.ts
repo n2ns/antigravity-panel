@@ -8,6 +8,7 @@ export class TooltipManager {
     private _tooltipEl: HTMLElement;
     private _activeTarget: HTMLElement | null = null;
     private _hideTimeout: number | undefined;
+    private _mutationObserver: MutationObserver | null = null;
     private readonly _mouseOverHandler = this._handleMouseOver.bind(this);
     private readonly _mouseOutHandler = this._handleMouseOut.bind(this);
 
@@ -32,26 +33,48 @@ export class TooltipManager {
     private _attachListeners(): void {
         document.body.addEventListener('mouseover', this._mouseOverHandler);
         document.body.addEventListener('mouseout', this._mouseOutHandler);
+        if (typeof MutationObserver !== 'undefined' && typeof Node !== 'undefined' && document.body instanceof Node) {
+            this._mutationObserver = new MutationObserver(() => {
+                if (this._activeTarget && this._activeTarget.isConnected === false) {
+                    this._clearHideTimeout();
+                    this._hideTooltip();
+                }
+            });
+            this._mutationObserver.observe(document.body, { childList: true, subtree: true });
+        }
+    }
+
+    private _clearHideTimeout(): void {
+        if (this._hideTimeout !== undefined) {
+            window.clearTimeout(this._hideTimeout);
+            this._hideTimeout = undefined;
+        }
     }
 
     dispose(): void {
         document.body.removeEventListener('mouseover', this._mouseOverHandler);
         document.body.removeEventListener('mouseout', this._mouseOutHandler);
-
-        if (this._hideTimeout !== undefined) {
-            window.clearTimeout(this._hideTimeout);
-            this._hideTimeout = undefined;
-        }
+        this._mutationObserver?.disconnect();
+        this._mutationObserver = null;
+        this._clearHideTimeout();
 
         this._activeTarget = null;
         this._tooltipEl.remove();
     }
 
     private _handleMouseOver(e: MouseEvent): void {
-        const target = e.target as HTMLElement;
-        const tooltipSource = target.closest('[data-tooltip]') as HTMLElement;
+        const target = e.target as HTMLElement | null;
+        const tooltipSource = target?.closest?.('[data-tooltip]') as HTMLElement | null;
 
         if (!tooltipSource) {
+            if (
+                this._activeTarget
+                && (this._activeTarget.isConnected === false
+                    || (target && typeof this._activeTarget.contains === 'function' && !this._activeTarget.contains(target)))
+            ) {
+                this._clearHideTimeout();
+                this._hideTooltip();
+            }
             return;
         }
 
@@ -59,18 +82,20 @@ export class TooltipManager {
         const content = tooltipSource.getAttribute('data-tooltip');
         if (!content) return;
 
-        if (this._hideTimeout !== undefined) {
-            window.clearTimeout(this._hideTimeout);
-            this._hideTimeout = undefined;
-        }
+        this._clearHideTimeout();
 
         this._activeTarget = tooltipSource;
         this._showTooltip(content, tooltipSource);
     }
 
     private _handleMouseOut(e: MouseEvent): void {
-        const target = e.target as HTMLElement;
-        const tooltipSource = target.closest('[data-tooltip]') as HTMLElement;
+        if (this._activeTarget && this._activeTarget.isConnected === false) {
+            this._clearHideTimeout();
+            this._hideTooltip();
+            return;
+        }
+        const target = e.target as HTMLElement | null;
+        const tooltipSource = target?.closest?.('[data-tooltip]') as HTMLElement | null;
 
         // Only hide if we are leaving the current target
         if (tooltipSource && tooltipSource === this._activeTarget) {

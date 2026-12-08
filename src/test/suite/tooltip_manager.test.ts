@@ -185,4 +185,35 @@ suite('TooltipManager Test Suite', () => {
         assert.strictEqual(eventListeners.has('mouseout'), false);
         assert.strictEqual(tooltipEl.removed, true);
     });
+
+    test('should hide tooltip when active target is detached from DOM without mouseout', () => {
+        const manager = new TooltipManager();
+        const mouseOverHandler = eventListeners.get('mouseover')!;
+        const mouseOutHandler = eventListeners.get('mouseout')!;
+        const tooltipEl = createdElements[0];
+
+        mockElement.isConnected = true;
+        mouseOverHandler({ target: mockElement });
+        assert.strictEqual(tooltipEl.style.visibility, 'visible');
+
+        // Lit re-render detaches the hovered element before mouseout fires on it
+        mockElement.isConnected = false;
+        const plainElement = {
+            closest: () => null,
+        };
+        mouseOverHandler({ target: plainElement });
+        assert.strictEqual(tooltipEl.style.visibility, 'hidden');
+        assert.strictEqual(tooltipEl.style.opacity, '0');
+
+        // Also cover mouseout arriving on another node after active target detached
+        mockElement.isConnected = true;
+        mouseOverHandler({ target: mockElement });
+        assert.strictEqual(tooltipEl.style.visibility, 'visible');
+        mockElement.isConnected = false;
+        mouseOutHandler({ target: plainElement });
+        assert.strictEqual(tooltipEl.style.visibility, 'hidden');
+        assert.strictEqual(tooltipEl.style.opacity, '0');
+
+        manager.dispose();
+    });
 });

@@ -33,6 +33,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     public static readonly viewType = "tfa.sidebar";
     private _view?: vscode.WebviewView;
     private _disposables: vscode.Disposable[] = [];
+    private _viewDisposables: vscode.Disposable[] = [];
 
     constructor(
         private readonly _extensionUri: vscode.Uri,
@@ -56,24 +57,39 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
         );
     }
 
+    private _disposeViewResources(): void {
+        const items = this._viewDisposables;
+        this._viewDisposables = [];
+        for (const d of items) {
+            d.dispose();
+        }
+    }
+
     resolveWebviewView(
         webviewView: vscode.WebviewView,
         _context: vscode.WebviewViewResolveContext,
         _token: vscode.CancellationToken
     ): void {
+        this._disposeViewResources();
         this._view = webviewView;
         webviewView.webview.options = {
             enableScripts: true,
             localResourceRoots: [this._extensionUri]
         };
 
-        this._disposables.push(
+        this._viewDisposables.push(
             webviewView.webview.onDidReceiveMessage((msg: WebviewMessage) => {
                 void this.handleMessage(msg).catch((err) => {
                     const message = err instanceof Error ? err.message : String(err);
                     errorLog("Failed to handle webview message", err);
                     vscode.window.showErrorMessage(`Antigravity Panel: ${message}`);
                 });
+            }),
+            webviewView.onDidDispose(() => {
+                if (this._view === webviewView) {
+                    this._view = undefined;
+                }
+                this._disposeViewResources();
             })
         );
 
@@ -254,7 +270,22 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                 brain: vscode.l10n.t('Brain'),
                 codeTracker: vscode.l10n.t('Code Tracker'),
                 noTasksFound: vscode.l10n.t('No tasks found'),
-                noCacheFound: vscode.l10n.t('No code context cache')
+                noCacheFound: vscode.l10n.t('No code context cache'),
+                runDiagnostics: vscode.l10n.t('Run Diagnostics'),
+                connectingCli: vscode.l10n.t('Connecting to agy CLI...'),
+                connectingService: vscode.l10n.t('Connecting to Antigravity service...'),
+                cliSessionNotFound: vscode.l10n.t('No agy CLI session found. Start agy in a terminal opened in this window.'),
+                cliAuthFailed: vscode.l10n.t("Authentication failed. Ensure you're signed in to the agy CLI."),
+                ideServerNotRunning: vscode.l10n.t('Antigravity IDE language server not running. Ensure Antigravity IDE is active.'),
+                workspaceMismatchHint: vscode.l10n.t('Wrong workspace detected. Reopen folder matching the Antigravity instance.'),
+                ideAuthFailed: vscode.l10n.t("Authentication failed. Ensure you're logged into Antigravity IDE."),
+                portInaccessibleHint: vscode.l10n.t('Language server found but port inaccessible.'),
+                localServiceNotDetected: vscode.l10n.t('Local service not detected.'),
+                tryPrefix: vscode.l10n.t('Try'),
+                orConnector: vscode.l10n.t('or'),
+                creditsAvailable: vscode.l10n.t('Available: {0}'),
+                creditsLimit: vscode.l10n.t('Limit: {0}'),
+                userCreditsTooltip: vscode.l10n.t('{0} Credits\nAvailable: {1}')
             })
             .setVersion(vscode.extensions.getExtension('n2ns.antigravity-panel')?.packageJSON?.version || '')
             .build();
@@ -300,6 +331,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
 
     dispose(): void {
+        this._disposeViewResources();
+        this._view = undefined;
         this._disposables.forEach(d => d.dispose());
     }
 }

@@ -8,6 +8,7 @@ import type {
   QuotaDisplayItem,
   UsageChartData,
   WeeklyUsageData,
+  FolderItem,
   TreeSectionState,
   WebviewStateUpdate,
   VsCodeApi,
@@ -220,23 +221,25 @@ export class SidebarApp extends LitElement {
     }
     if (state.tasks) {
       // Adapter: Backend (expanded) -> Frontend (collapsed)
-      const backendTasks = state.tasks as TreeSectionState & { expanded?: boolean };
+      const folders = state.tasks.folders || [];
       this._tasks = {
-        stats: this._cache?.formattedBrain || `${backendTasks.folders?.length || 0} Tasks`,
-        collapsed: !backendTasks.expanded, // Invert logic
-        folders: backendTasks.folders || [],
+        stats: this._cache?.formattedBrain || `${folders.length} Tasks`,
+        collapsed: !state.tasks.expanded, // Invert logic
+        folders,
         loading: false
       };
+      this._reconcileSelectedFile('tasks', folders);
     }
     if (state.contexts) {
       // Adapter: Backend (expanded) -> Frontend (collapsed)
-      const backendContexts = state.contexts as TreeSectionState & { expanded?: boolean };
+      const folders = state.contexts.folders || [];
       this._contexts = {
-        stats: this._cache?.formattedConversations || `${backendContexts.folders?.length || 0} Projects`,
-        collapsed: !backendContexts.expanded, // Invert logic
-        folders: backendContexts.folders || [],
+        stats: this._cache?.formattedConversations || `${folders.length} Projects`,
+        collapsed: !state.contexts.expanded, // Invert logic
+        folders,
         loading: false
       };
+      this._reconcileSelectedFile('contexts', folders);
     }
     if (state.gaugeStyle) {
       this._gaugeStyle = state.gaugeStyle;
@@ -304,14 +307,32 @@ export class SidebarApp extends LitElement {
     }
   };
 
+  @state()
+  private _selectedFilePath: string | null = null;
+
+  private _selectedFileFolder: { section: 'tasks' | 'contexts'; folderId: string } | null = null;
+
+  private _reconcileSelectedFile(section: 'tasks' | 'contexts', folders: FolderItem[]): void {
+    if (!this._selectedFilePath || !this._selectedFileFolder || this._selectedFileFolder.section !== section) {
+      return;
+    }
+    const folder = folders.find(f => f.id === this._selectedFileFolder!.folderId);
+    if (!folder || (folder.expanded && !folder.files.some(file => file.path === this._selectedFilePath))) {
+      this._selectedFilePath = null;
+      this._selectedFileFolder = null;
+    }
+  }
+
   private _handleFileClick = (e: CustomEvent<{ path: string }>): void => {
     this._vscode.postMessage({ type: 'openFile', path: e.detail.path });
-
-    // Update selection state
-    this.querySelectorAll('.file').forEach(el => el.classList.remove('selected'));
-    const target = e.target as HTMLElement;
-    const fileEl = target.matches?.('.file') ? target : target.querySelector('.file');
-    fileEl?.classList.add('selected');
+    this._selectedFilePath = e.detail.path;
+    const taskFolder = this._tasks.folders.find(f => f.files.some(file => file.path === e.detail.path));
+    if (taskFolder) {
+      this._selectedFileFolder = { section: 'tasks', folderId: taskFolder.id };
+      return;
+    }
+    const ctxFolder = this._contexts.folders.find(f => f.files.some(file => file.path === e.detail.path));
+    this._selectedFileFolder = ctxFolder ? { section: 'contexts', folderId: ctxFolder.id } : null;
   };
 
   private _handleFileDelete = (e: CustomEvent<{ path: string }>): void => {
@@ -331,12 +352,15 @@ export class SidebarApp extends LitElement {
   // ==================== Render ====================
 
   protected render() {
+    const t = window.__TRANSLATIONS__;
     return html`
       <div style="flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; scrollbar-gutter: stable;">
         ${this._connectionStatus === 'detecting' ? html`
           <div class="connection-hint">
             <span class="codicon codicon-loading codicon-modifier-spin"></span>
-            <span>${this._backend === 'cli' ? 'Connecting to agy CLI...' : 'Connecting to Antigravity service...'}</span>
+            <span>${this._backend === 'cli'
+              ? (t?.connectingCli || 'Connecting to agy CLI...')
+              : (t?.connectingService || 'Connecting to Antigravity service...')}</span>
           </div>
         ` : nothing}
         ${this._connectionStatus === 'failed' ? html`
@@ -344,24 +368,24 @@ export class SidebarApp extends LitElement {
             <span class="codicon codicon-warning"></span>
             <span>
               ${this._backend === 'cli' && (this._failureReason === 'no_process' || this._failureReason === 'workspace_mismatch') ? html`
-                No agy CLI session found. Start agy in a terminal opened in this window.
+                ${t?.cliSessionNotFound || 'No agy CLI session found. Start agy in a terminal opened in this window.'}
               ` : this._backend === 'cli' && this._failureReason === 'auth_failed' ? html`
-                Authentication failed. Ensure you're signed in to the agy CLI.
+                ${t?.cliAuthFailed || "Authentication failed. Ensure you're signed in to the agy CLI."}
               ` : this._failureReason === 'no_process' ? html`
-                Antigravity IDE language server not running. Ensure Antigravity IDE is active.
+                ${t?.ideServerNotRunning || 'Antigravity IDE language server not running. Ensure Antigravity IDE is active.'}
               ` : this._failureReason === 'workspace_mismatch' ? html`
-                Wrong workspace detected. Reopen folder matching the Antigravity instance.
+                ${t?.workspaceMismatchHint || 'Wrong workspace detected. Reopen folder matching the Antigravity instance.'}
               ` : this._failureReason === 'auth_failed' ? html`
-                Authentication failed. Ensure you're logged into Antigravity IDE.
+                ${t?.ideAuthFailed || "Authentication failed. Ensure you're logged into Antigravity IDE."}
               ` : this._failureReason === 'no_port' ? html`
-                Language server found but port inaccessible.
+                ${t?.portInaccessibleHint || 'Language server found but port inaccessible.'}
               ` : html`
-                Local service not detected.
+                ${t?.localServiceNotDetected || 'Local service not detected.'}
               `}
-              Try 
-              <a @click=${() => this._vscode.postMessage({ type: 'runDiagnostics' })}>Run Diagnostics</a>${this._backend === 'cli' ? ' or ' : html`,
-              <a @click=${() => this._vscode.postMessage({ type: 'restartLanguageServer' })}>${window.__TRANSLATIONS__?.restartService || 'Restart Service'}</a>, or `}
-              <a @click=${() => this._vscode.postMessage({ type: 'reloadWindow' })}>${window.__TRANSLATIONS__?.reloadWindow || 'Reload Window'}</a>.
+              ${t?.tryPrefix || 'Try'}
+              <a @click=${() => this._vscode.postMessage({ type: 'runDiagnostics' })}>${t?.runDiagnostics || 'Run Diagnostics'}</a>${this._backend === 'cli' ? ` ${t?.orConnector || 'or'} ` : html`,
+              <a @click=${() => this._vscode.postMessage({ type: 'restartLanguageServer' })}>${t?.restartService || 'Restart Service'}</a>, ${t?.orConnector || 'or'} `}
+              <a @click=${() => this._vscode.postMessage({ type: 'reloadWindow' })}>${t?.reloadWindow || 'Reload Window'}</a>.
             </span>
           </div>
         ` : nothing}
@@ -393,6 +417,7 @@ export class SidebarApp extends LitElement {
           ?collapsed=${this._tasks.collapsed}
           ?loading=${this._tasks.loading}
           .folders=${this._tasks.folders}
+          .selectedPath=${this._selectedFilePath}
           emptyText="${(window as unknown as WindowWithVsCode).__TRANSLATIONS__?.noTasksFound || 'No tasks found'}"
           @toggle=${this._onToggleTasks}
         ></folder-tree>
@@ -403,6 +428,7 @@ export class SidebarApp extends LitElement {
           ?collapsed=${this._contexts.collapsed}
           ?loading=${this._contexts.loading}
           .folders=${this._contexts.folders}
+          .selectedPath=${this._selectedFilePath}
           defaultSort="size"
           emptyText="${(window as unknown as WindowWithVsCode).__TRANSLATIONS__?.noCacheFound || 'No code context cache'}"
           @toggle=${this._onToggleContexts}

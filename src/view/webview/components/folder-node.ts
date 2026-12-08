@@ -4,6 +4,7 @@
 
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import type { FileItem } from '../types.js';
 
 import './file-item.js';
@@ -24,6 +25,9 @@ export class FolderNode extends LitElement {
 
   @property({ type: Boolean })
   expanded = false;
+
+  @property({ type: String })
+  selectedPath: string | null = null;
 
   // Light DOM mode
   createRenderRoot() { return this; }
@@ -60,12 +64,17 @@ export class FolderNode extends LitElement {
       ${this.expanded ? html`
         <div class="files-container">
           ${this.files.length > 0
-          ? this.files.map(file => html`
-                <file-item 
+          ? repeat(
+              this.files,
+              file => file.path,
+              file => html`
+                <file-item
                   .name=${file.name}
                   .path=${file.path}
+                  ?selected=${this.selectedPath === file.path}
                 ></file-item>
-              `)
+              `
+            )
           : nothing
         }
         </div>

@@ -125,6 +125,39 @@ function checkGroup(defaultFile, pattern, dir, protectedKeys, protectedValueOf) 
     return files.map((f) => f.match(pattern)[1]);
 }
 
+function extractManifestNlsKeys(manifestText) {
+    return Array.from(new Set(
+        Array.from(manifestText.matchAll(/%([a-zA-Z0-9_.-]+)%/g), (m) => m[1])
+    ));
+}
+
+function extractSourceL10nKeys(sourceText) {
+    const keys = [];
+    const regex = /\bvscode\.l10n\.t\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
+    for (const m of sourceText.matchAll(regex)) {
+        if (m[1] !== undefined) {
+            keys.push(JSON.parse(`"${m[1]}"`));
+        } else if (m[2] !== undefined) {
+            const normalized = m[2].replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"');
+            keys.push(JSON.parse(`"${normalized}"`));
+        }
+    }
+    return Array.from(new Set(keys));
+}
+
+function collectSourceFiles(dir) {
+    const files = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+            if (entry.name !== 'test') files.push(...collectSourceFiles(fullPath));
+        } else if (entry.isFile() && entry.name.endsWith('.ts')) {
+            files.push(fullPath);
+        }
+    }
+    return files;
+}
+
 function main() {
     const bundleLocales = checkGroup(
         'bundle.l10n.json',
@@ -141,6 +174,25 @@ function main() {
         PROTECTED_NLS_KEYS,
         (k, defaults) => defaults[k]
     );
+
+    const defaultBundle = readJson(path.join(ROOT, 'l10n', 'bundle.l10n.json'));
+    const defaultNls = readJson(path.join(ROOT, 'package.nls.json'));
+
+    for (const key of extractManifestNlsKeys(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))) {
+        if (!(key in defaultNls)) {
+            errors.push(`package.json: %${key}% is missing from package.nls.json`);
+        }
+    }
+
+    for (const srcFile of collectSourceFiles(path.join(ROOT, 'src'))) {
+        const rel = path.relative(ROOT, srcFile);
+        const content = fs.readFileSync(srcFile, 'utf8');
+        for (const key of extractSourceL10nKeys(content)) {
+            if (!(key in defaultBundle)) {
+                errors.push(`${rel}: vscode.l10n.t(${JSON.stringify(key)}) is missing from l10n/bundle.l10n.json`);
+            }
+        }
+    }
 
     errors.push(...compareLocales(bundleLocales, nlsLocales));
 
@@ -160,4 +212,6 @@ if (require.main === module) {
 module.exports = {
     placeholders,
     compareLocales,
+    extractManifestNlsKeys,
+    extractSourceL10nKeys,
 };

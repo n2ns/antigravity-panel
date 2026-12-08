@@ -42,8 +42,8 @@ export interface UsageChartData {
   buckets: UsageBucket[];
   /** Display label mapping for each group ID */
   groupLabels?: Record<string, string>;
-  displayMinutes: number;
-  interval: number;
+  displayMinutes?: number;
+  interval?: number;
   /** Prediction data (optional, calculated by ViewModel) */
   prediction?: {
     /** Usage rate (pp/hour - percentage points consumed per hour) */
@@ -70,6 +70,12 @@ export interface FolderItem {
   lastModified?: number;
   files: FileItem[];
   expanded?: boolean;
+}
+
+/** Backend tree section payload sent by AppViewModel */
+export interface BackendTreeSectionState {
+  expanded: boolean;
+  folders: FolderItem[];
 }
 
 /** Tree section state */
@@ -175,8 +181,8 @@ export interface WebviewStateUpdate {
   context?: ContextViewData | null;
   user?: UserInfoData;
   tokenUsage?: TokenUsageData;
-  tasks?: TreeSectionState;
-  contexts?: TreeSectionState;
+  tasks?: BackendTreeSectionState;
+  contexts?: BackendTreeSectionState;
   connectionStatus?: ConnectionStatus;
   failureReason?: 'no_process' | 'no_port' | 'auth_failed' | 'workspace_mismatch' | null;
   /** 'cli' outside Antigravity: connection hints point to the agy CLI instead of the IDE */

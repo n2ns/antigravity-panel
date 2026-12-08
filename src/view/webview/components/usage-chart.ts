@@ -42,10 +42,13 @@ export class UsageChart extends LitElement {
       ? `${seconds / 60}m/bar`
       : `${seconds}s/bar`;
 
-    const intervalSeconds = Number.isFinite(interval) && interval > 0
+    const displayMinutes = typeof this.data.displayMinutes === 'number' && Number.isFinite(this.data.displayMinutes) && this.data.displayMinutes > 0
+      ? this.data.displayMinutes
+      : 90;
+    const intervalSeconds = typeof interval === 'number' && Number.isFinite(interval) && interval > 0
       ? interval
-      : Math.max(1, Math.round((this.data.displayMinutes * 60) / buckets.length));
-    const titleText = (t?.lastNMin || 'Last {0} min').replace('{0}', String(this.data.displayMinutes));
+      : Math.max(1, Math.round((displayMinutes * 60) / buckets.length));
+    const titleText = (t?.lastNMin || 'Last {0} min').replace('{0}', String(displayMinutes));
 
     return html`
       <div class="usage-chart">
@@ -57,27 +60,28 @@ export class UsageChart extends LitElement {
         <div class="usage-chart-bars">
           ${buckets.map(bucket => {
       const maxHeight = 34;
-      let currentHeight = 0;
       const gradientStops: string[] = [];
       const tooltipParts: string[] = [];
       const validItems = bucket.items.filter(item => Number.isFinite(item.usage) && item.usage > 0);
+      const bucketTotal = validItems.reduce((sum, item) => sum + item.usage, 0);
 
-      if (validItems.length > 0) {
+      if (bucketTotal > 0) {
+        let cumulative = 0;
         for (const item of validItems) {
-          const height = (item.usage / effectiveMaxUsage) * maxHeight;
-          const start = currentHeight;
-          const end = currentHeight + height;
+          const startPct = (cumulative / bucketTotal) * 100;
+          cumulative += item.usage;
+          const endPct = (cumulative / bucketTotal) * 100;
           const color = item.color || '#888';
-          gradientStops.push(`${color} ${start}px ${end}px`);
+          gradientStops.push(`${color} ${startPct.toFixed(2)}% ${endPct.toFixed(2)}%`);
 
-          currentHeight = end;
           const label = groupLabels?.[item.groupId] || item.groupId;
           tooltipParts.push(`${label}: -${formatUsage(item.usage)} pp`);
         }
       }
 
-      const hasUsage = currentHeight > 0;
-      const totalHeight = hasUsage ? Math.min(Math.max(3, currentHeight), maxHeight) : 1;
+      const rawHeight = (bucketTotal / effectiveMaxUsage) * maxHeight;
+      const hasUsage = bucketTotal > 0;
+      const totalHeight = hasUsage ? Math.min(Math.max(3, rawHeight), maxHeight) : 1;
       const background = gradientStops.length > 0
         ? `linear-gradient(to top, ${gradientStops.join(', ')})`
         : 'var(--vscode-widget-border, rgba(255, 255, 255, 0.15))';

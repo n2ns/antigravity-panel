@@ -78,4 +78,47 @@ suite('Localization Alignment Test Suite', () => {
             });
         });
     });
+
+    test('Translated locale bundles do not leave default-English gaps in UI hints or NLS descriptions', () => {
+        const projectRoot = path.resolve(__dirname, '../../../');
+        const zhCn = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.nls.zh-cn.json'), 'utf8'));
+        assert.ok(zhCn['config.status.warningThreshold.description'].includes('40%'));
+        assert.ok(zhCn['config.status.criticalThreshold.description'].includes('20%'));
+
+        for (const loc of ['es', 'ko', 'pt-br']) {
+            const nls = JSON.parse(fs.readFileSync(path.join(projectRoot, `package.nls.${loc}.json`), 'utf8'));
+            assert.ok(
+                nls['config.dashboard.refreshRate.description'].includes('30'),
+                `package.nls.${loc}.json refreshRate minimum should be 30`
+            );
+        }
+
+        const ja = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.nls.ja.json'), 'utf8'));
+        assert.ok(!ja['config.commitMessageClaude.format.simple'].includes('シンプルなな'));
+
+        const mustBeTranslated = ['No tasks found', 'No code context cache', 'Set API Key', 'Generating commit message...'];
+        const files = fs.readdirSync(l10nDir).filter(f => f.endsWith('.json') && f !== 'bundle.l10n.json');
+        for (const file of files) {
+            const data = JSON.parse(fs.readFileSync(path.join(l10nDir, file), 'utf8'));
+            for (const key of mustBeTranslated) {
+                assert.notStrictEqual(data[key], key, `${file}: "${key}" should be translated`);
+            }
+        }
+    });
+
+    test('check_l10n validates source vscode.l10n.t calls and manifest %key% references', () => {
+        const projectRoot = path.resolve(__dirname, '../../../');
+        const checkL10n = require(path.join(projectRoot, 'scripts', 'check_l10n.js'));
+        assert.strictEqual(typeof checkL10n.extractSourceL10nKeys, 'function');
+        assert.strictEqual(typeof checkL10n.extractManifestNlsKeys, 'function');
+
+        const sourceKeys = checkL10n.extractSourceL10nKeys(`
+            vscode.l10n.t("Hello {0}", name);
+            vscode.l10n.t('Single quoted');
+        `);
+        assert.deepStrictEqual(sourceKeys, ['Hello {0}', 'Single quoted']);
+
+        const manifestKeys = checkL10n.extractManifestNlsKeys(`{ "description": "%config.foo.description%" }`);
+        assert.deepStrictEqual(manifestKeys, ['config.foo.description']);
+    });
 });

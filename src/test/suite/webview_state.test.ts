@@ -61,6 +61,49 @@ suite('Webview State Test Suite', () => {
                 persistedState.payload,
                 { connectionStatus: 'connected' }
             );
+
+            // Reproduce: _selectedFilePath is cleared when file is removed from expanded folder or folder is deleted,
+            // while collapsing a folder preserves it.
+            const selectionScript = `
+                global.window = {};
+                global.acquireVsCodeApi = () => ({ postMessage() {}, getState() { return undefined; }, setState() {} });
+                const { SidebarApp } = require(${JSON.stringify(outputPath)});
+                const s = new SidebarApp();
+                s._handleMessage({ data: { type: 'update', payload: {
+                    tasks: { expanded: true, folders: [{ id: 't1', label: 'T1', size: '1 B', expanded: true, files: [{ name: 'a.md', path: '/t1/a.md' }] }] }
+                } } });
+                s._handleFileClick({ detail: { path: '/t1/a.md' } });
+                const afterClick = s._selectedFilePath;
+
+                // Collapsing folder keeps selection
+                s._handleMessage({ data: { type: 'update', payload: {
+                    tasks: { expanded: true, folders: [{ id: 't1', label: 'T1', size: '1 B', expanded: false, files: [] }] }
+                } } });
+                const afterCollapse = s._selectedFilePath;
+
+                // Deleting file while expanded clears selection
+                s._handleMessage({ data: { type: 'update', payload: {
+                    tasks: { expanded: true, folders: [{ id: 't1', label: 'T1', size: '1 B', expanded: true, files: [] }] }
+                } } });
+                const afterFileDelete = s._selectedFilePath;
+
+                // Select again, then delete parent folder -> clears selection
+                s._handleMessage({ data: { type: 'update', payload: {
+                    tasks: { expanded: true, folders: [{ id: 't1', label: 'T1', size: '1 B', expanded: true, files: [{ name: 'b.md', path: '/t1/b.md' }] }] }
+                } } });
+                s._handleFileClick({ detail: { path: '/t1/b.md' } });
+                s._handleMessage({ data: { type: 'update', payload: {
+                    tasks: { expanded: true, folders: [] }
+                } } });
+                const afterFolderDelete = s._selectedFilePath;
+
+                process.stdout.write(JSON.stringify({ afterClick, afterCollapse, afterFileDelete, afterFolderDelete }));
+            `;
+            const selOut = JSON.parse(execFileSync(process.execPath, ['-e', selectionScript], { encoding: 'utf8' }));
+            assert.strictEqual(selOut.afterClick, '/t1/a.md');
+            assert.strictEqual(selOut.afterCollapse, '/t1/a.md');
+            assert.strictEqual(selOut.afterFileDelete, null, 'Deleting selected file must clear _selectedFilePath');
+            assert.strictEqual(selOut.afterFolderDelete, null, 'Deleting parent folder must clear _selectedFilePath');
         } finally {
             fs.unlinkSync(outputPath);
         }

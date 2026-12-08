@@ -6,6 +6,7 @@
 
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import type { FolderItem } from '../types.js';
 
 import './folder-node.js';
@@ -34,6 +35,9 @@ export class FolderTree extends LitElement {
 
   @property({ type: String })
   defaultSort: SortMode = 'date';
+
+  @property({ type: String })
+  selectedPath: string | null = null;
 
   @state()
   private _sortMode: SortMode | null = null;
@@ -116,14 +120,19 @@ export class FolderTree extends LitElement {
     }
 
     const sorted = this._getSortedFolders();
-    return sorted.map(folder => html`
-      <folder-node
-        .folderId=${folder.id}
-        .label=${folder.label}
-        .size=${folder.size}
-        .files=${folder.files}
-        ?expanded=${folder.expanded}
-      ></folder-node>
-    `);
+    return repeat(
+      sorted,
+      folder => folder.id,
+      folder => html`
+        <folder-node
+          .folderId=${folder.id}
+          .label=${folder.label}
+          .size=${folder.size}
+          .files=${folder.files}
+          .selectedPath=${this.selectedPath}
+          ?expanded=${folder.expanded}
+        ></folder-node>
+      `
+    );
   }
 }

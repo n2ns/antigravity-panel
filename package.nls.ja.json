@@ -20,7 +20,7 @@
     "config.commitMessageClaude.endpoint.description": "APIエンドポイントURL。デフォルト: http://localhost:11434/api/generate (Ollama)。Anthropic APIもサポートしています。",
     "config.commitMessageClaude.format.conventional": "構文: 型(スコープ): 説明",
     "config.commitMessageClaude.format.description": "コミットメッセージのフォーマットスタイル",
-    "config.commitMessageClaude.format.simple": "シンプル: シンプルなな記述",
+    "config.commitMessageClaude.format.simple": "シンプル: シンプルな記述",
     "config.commitMessageClaude.maxDiffChars.description": "LLMに送信するDiffの最大文字数",
     "config.commitMessageClaude.model.description": "使用するモデル名 (例: llama3, claude-3-haiku)",
     "config.dashboard.gaugeStyle.description": "サイドバーの使用量表示のスタイルを選択",

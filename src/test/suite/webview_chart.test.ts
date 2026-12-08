@@ -40,12 +40,18 @@ suite('Webview Usage Chart Test Suite', () => {
         const weeklyPath = path.resolve(process.cwd(), 'src/view/webview/components/weekly-usage.ts');
         const quotaPiePath = path.resolve(process.cwd(), 'src/view/webview/components/quota-pie.ts');
         const creditsPath = path.resolve(process.cwd(), 'src/view/webview/components/credits-bar.ts');
+        const treePath = path.resolve(process.cwd(), 'src/view/webview/components/folder-tree.ts');
+        const nodePath = path.resolve(process.cwd(), 'src/view/webview/components/folder-node.ts');
+        const fileItemPath = path.resolve(process.cwd(), 'src/view/webview/components/file-item.ts');
         const entrySource = [
             `export { SidebarApp } from ${JSON.stringify(sidebarPath)};`,
             `export { UsageChart } from ${JSON.stringify(chartPath)};`,
             `export { WeeklyUsage } from ${JSON.stringify(weeklyPath)};`,
             `export { QuotaPie } from ${JSON.stringify(quotaPiePath)};`,
-            `export { CreditsBar } from ${JSON.stringify(creditsPath)};`
+            `export { CreditsBar } from ${JSON.stringify(creditsPath)};`,
+            `export { FolderTree } from ${JSON.stringify(treePath)};`,
+            `export { FolderNode } from ${JSON.stringify(nodePath)};`,
+            `export { FileItemComponent } from ${JSON.stringify(fileItemPath)};`
         ].join('\n');
         const result = await build({
             stdin: {
@@ -74,7 +80,13 @@ suite('Webview Usage Chart Test Suite', () => {
                     weeklyUsageTooltip: '本地 7 天估算：所有短期配额池累计消耗的百分点，并非官方周限额。',
                     noSamplingData: '无采样数据',
                     previous7Days: '前 7 天',
-                    noPreviousWeekData: '无前一周数据'
+                    noPreviousWeekData: '无前一周数据',
+                    connectingService: '正在连接 Antigravity 服务...',
+                    creditsAvailable: '可用：{0}',
+                    creditsLimit: '上限：{0}',
+                    userCreditsTooltip: '{0} 积分\n可用：{1}',
+                    runDiagnostics: '运行诊断',
+                    tryPrefix: '请尝试'
                 }
             }
         });
@@ -87,9 +99,12 @@ suite('Webview Usage Chart Test Suite', () => {
                     WeeklyUsage: RenderableComponent;
                     QuotaPie: RenderableComponent & { new(): any };
                     CreditsBar: RenderableComponent;
+                    FolderTree: RenderableComponent;
+                    FolderNode: RenderableComponent;
+                    FileItemComponent: RenderableComponent;
                 }>;
             const moduleUrl = `${pathToFileURL(outputPath).href}?t=${Date.now()}`;
-            const { SidebarApp, UsageChart, WeeklyUsage, QuotaPie, CreditsBar } = await importModule(moduleUrl);
+            const { SidebarApp, UsageChart, WeeklyUsage, QuotaPie, CreditsBar, FolderTree, FolderNode, FileItemComponent } = await importModule(moduleUrl);
             const chartData = {
                 buckets: [
                     { endTime: 1, items: [] },
@@ -401,6 +416,71 @@ suite('Webview Usage Chart Test Suite', () => {
             const allCreditValues = collectTemplates(allCredits).flatMap(template => template.values);
             assert.ok(allCreditValues.some(value => typeof value === 'string' && value.includes('Reasoning Credits')), 'Prompt credits must render when explicitly enabled');
             assert.ok(allCreditValues.some(value => typeof value === 'string' && value.includes('Execution Credits')), 'Flow credits must render when explicitly enabled');
+            assert.ok(allCreditValues.some(value => typeof value === 'string' && value.includes('可用：500')), 'CreditsBar tooltip must use translated Available label');
+            assert.ok(allCreditValues.some(value => typeof value === 'string' && value.includes('上限：50000')), 'CreditsBar tooltip must use translated Limit label');
+            assert.ok(subscriptionValues.some(value => typeof value === 'string' && value.includes('Google One AI 积分\n可用：0')), 'User credits tooltip must use translated template');
+
+            // #17(1) Clamped tiny UsageChart bars must use percentage gradient stops rather than raw sub-3px stops
+            const tinyBarRender = UsageChart.prototype.render.call({
+                data: {
+                    buckets: [
+                        { endTime: 1, items: [{ groupId: 'gemini', usage: 100, color: '#69F0AE' }] },
+                        { endTime: 2, items: [{ groupId: 'gemini', usage: 0.05, color: '#69F0AE' }, { groupId: 'claude', usage: 0.05, color: '#FFAB40' }] }
+                    ],
+                    groupLabels: { gemini: 'Gemini', claude: 'Claude' }
+                }
+            });
+            const tinyValues = collectTemplates(tinyBarRender).flatMap(template => template.values);
+            assert.ok(
+                tinyValues.some(value => typeof value === 'string' && value.includes('0.00% 50.00%') && value.includes('50.00% 100.00%')),
+                'Clamped multi-pool bar gradient must use percentage stops matching rendered bar height'
+            );
+            // #18 Optional displayMinutes / interval must not render "undefined" or "NaNs/bar"
+            assert.ok(!tinyValues.some(value => typeof value === 'string' && value.includes('undefined')));
+            assert.ok(!tinyValues.some(value => typeof value === 'string' && value.includes('NaNs/bar')));
+
+            // #17(2) Reactive file selection + keyed tree directives
+            const selectedItemRender = FileItemComponent.prototype.render.call({
+                name: 'notes.md',
+                path: '/brain/1/notes.md',
+                selected: true,
+                _getIconClass: () => 'codicon'
+            });
+            const selectedItemValues = collectTemplates(selectedItemRender).flatMap(template => template.values);
+            assert.ok(selectedItemValues.includes('selected'), 'FileItemComponent must render selected class reactively');
+
+            const unselectedItemRender = FileItemComponent.prototype.render.call({
+                name: 'notes.md',
+                path: '/brain/1/notes.md',
+                selected: false,
+                _getIconClass: () => 'codicon'
+            });
+            assert.ok(!collectTemplates(unselectedItemRender).flatMap(t => t.values).includes('selected'));
+
+            const detectingSidebar = SidebarApp.prototype.render.call({
+                _connectionStatus: 'detecting',
+                _backend: 'ide',
+                _quotas: [],
+                _context: null,
+                _chartData: null,
+                _weekly: null,
+                _tokenUsage: null,
+                _user: null,
+                _showUserInfoCard: false,
+                _showCreditsCard: false,
+                _tasks: { stats: '0', collapsed: false, folders: [], loading: false },
+                _contexts: { stats: '0', collapsed: false, folders: [], loading: false },
+                _gaugeStyle: 'semi-arc',
+                _autoAcceptEnabled: false,
+                _autoAcceptStatus: null,
+                _uiScale: 1,
+                _selectedFilePath: null,
+                _onToggleTasks: () => { },
+                _onToggleContexts: () => { },
+            });
+            const detectingText = collectTemplates(detectingSidebar).flatMap(t => t.values).filter(v => typeof v === 'string').join(' ');
+            assert.ok(detectingText.includes('正在连接 Antigravity 服务...'), 'SidebarApp connection hint must use translated string');
+            assert.ok(FolderTree && FolderNode);
         } finally {
             if (originalWindow) {
                 Object.defineProperty(globalThis, 'window', originalWindow);

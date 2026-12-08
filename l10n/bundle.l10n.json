@@ -122,5 +122,19 @@
     "Failed to open file: {0}": "Failed to open file: {0}",
     "Failed to create configuration file: {0}": "Failed to create configuration file: {0}",
     "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Official 5-hour limit reported by Antigravity, shared by all models in this pool.",
-    "Server processes were found for other workspaces, not this one.": "Server processes were found for other workspaces, not this one."
+    "Server processes were found for other workspaces, not this one.": "Server processes were found for other workspaces, not this one.",
+    "Connecting to agy CLI...": "Connecting to agy CLI...",
+    "Connecting to Antigravity service...": "Connecting to Antigravity service...",
+    "No agy CLI session found. Start agy in a terminal opened in this window.": "No agy CLI session found. Start agy in a terminal opened in this window.",
+    "Authentication failed. Ensure you're signed in to the agy CLI.": "Authentication failed. Ensure you're signed in to the agy CLI.",
+    "Antigravity IDE language server not running. Ensure Antigravity IDE is active.": "Antigravity IDE language server not running. Ensure Antigravity IDE is active.",
+    "Wrong workspace detected. Reopen folder matching the Antigravity instance.": "Wrong workspace detected. Reopen folder matching the Antigravity instance.",
+    "Authentication failed. Ensure you're logged into Antigravity IDE.": "Authentication failed. Ensure you're logged into Antigravity IDE.",
+    "Language server found but port inaccessible.": "Language server found but port inaccessible.",
+    "Local service not detected.": "Local service not detected.",
+    "Try": "Try",
+    "or": "or",
+    "Available: {0}": "Available: {0}",
+    "Limit: {0}": "Limit: {0}",
+    "{0} Credits\nAvailable: {1}": "{0} Credits\nAvailable: {1}"
 }
