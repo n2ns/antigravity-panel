@@ -121,5 +121,6 @@
     "Antigravity Panel: Output channel not initialized.": "Antigravity Panel: el canal de salida no está inicializado.",
     "Failed to open file: {0}": "No se pudo abrir el archivo: {0}",
     "Failed to create configuration file: {0}": "No se pudo crear el archivo de configuración: {0}",
-    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Límite oficial de 5 horas informado por Antigravity, compartido por todos los modelos de este grupo."
+    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Límite oficial de 5 horas informado por Antigravity, compartido por todos los modelos de este grupo.",
+    "Server processes were found for other workspaces, not this one.": "Se encontraron procesos de servidor para otros espacios de trabajo, pero no para este."
 }

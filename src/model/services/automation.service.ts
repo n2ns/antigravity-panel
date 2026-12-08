@@ -68,8 +68,8 @@ export class AutomationService implements IAutomationService, vscode.Disposable 
         /\bfind\s+["']?(?:\/|~|\$home|\$\{home\})[^\s;&|"']*["']?(?=[\s;&|]|$)[^;&|]*?\s-delete(?=[\s;&|]|$)/,
         // cd to /, ~ or $HOME, then a chained recursive/forced rm of * or .
         /\bcd\s+["']?(?:\/|~\/?|\$home\/?|\$\{home\}\/?)["']?\s*(?:&&|;)\s*(?:sudo\s+)?rm(?=(?:\s+[^\s;&|]+){0,8}?\s+(?:-[a-z]*[rf][a-z]*|--recursive|--force)(?=[\s;&|]|$))(?:\s+[^\s;&|]+){0,8}?\s+["']?(?:\*|\.\/?\*?)["']?(?=[\s;&|]|$)/,
-        // git push --force, a combined short flag holding f (-f, -fu) or a +refspec
-        /\bgit\s+push\b[^\n]*(--force(?!-with-lease)|\s-[a-z]*f[a-z]*(?=[\s;&|]|$)|\s\+[^\s;&|]+)/,
+        // git push --force, a combined short flag holding f (-f, -fu) or a +refspec, also after global options
+        /\bgit(?:\s+-c\s+[^\s;&|]+|\s+--?[a-z-]+(?:=[^\s;&|]+)?){0,4}\s+push\b[^;&|\n]*(--force(?!-with-lease)|\s-[a-z]*f[a-z]*(?=[\s;&|]|$)|\s\+[^\s;&|]+)/,
         // git reset --hard / git clean -f, also after global options such as -C <dir>
         /\bgit(?:\s+-c\s+[^\s;&|]+|\s+--?[a-z-]+(?:=[^\s;&|]+)?){0,4}\s+reset(?:\s+[^\s;&|]+){0,8}?\s+--hard(?=[\s;&|]|$)/,
         /\bgit(?:\s+-c\s+[^\s;&|]+|\s+--?[a-z-]+(?:=[^\s;&|]+)?){0,4}\s+clean(?:\s+[^\s;&|]+){0,8}?\s+(?:-[a-z]*f[a-z]*|--force)(?=[\s;&|]|$)/,
@@ -217,7 +217,8 @@ export class AutomationService implements IAutomationService, vscode.Disposable 
         }
         if (!this.isRunActive(generation)) return;
         const cdp = this.connections.size === 0 ? 'noTarget'
-            : scanned && !panelFound ? 'noPanel'
+            : !scanned ? 'unknown'
+            : !panelFound ? 'noPanel'
             : 'connected';
         this.recordPass(cdp, events);
     }

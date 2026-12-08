@@ -6,7 +6,6 @@ import type { ProcessInfo, PlatformStrategy } from "../utils/types";
 import {
   getPortListCommand,
   parseAntigravityProcess,
-  SERVER_PORT_PATTERN,
   type HubDiscoveryDeps,
   defaultHubDiscoveryDeps,
 } from "./detection_utils";
@@ -74,29 +73,31 @@ export class WindowsStrategy implements PlatformStrategy {
   }
 
   parseProcessInfo(stdout: string): ProcessInfo[] | null {
-    try {
-      // 1. Try parsing JSON (PowerShell output)
-      // 1. Try parsing JSON (PowerShell output)
-      // Robustness: PowerShell profiles might output text before our JSON. Find the start array/object.
-      const trimmed = stdout.trim();
-      const firstBracket = trimmed.indexOf("[");
-      const firstBrace = trimmed.indexOf("{");
+    // 1. Try parsing JSON (PowerShell output); fall back to WMIC CSV if not valid JSON
+    const trimmed = stdout.trim();
+    const firstBracket = trimmed.indexOf("[");
+    const firstBrace = trimmed.indexOf("{");
 
-      let jsonCandidate = trimmed;
-      if (firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace)) {
-        jsonCandidate = trimmed.substring(firstBracket);
-      } else if (firstBrace !== -1) {
-        jsonCandidate = trimmed.substring(firstBrace);
-      }
+    let jsonCandidate = trimmed;
+    if (firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace)) {
+      jsonCandidate = trimmed.substring(firstBracket);
+    } else if (firstBrace !== -1) {
+      jsonCandidate = trimmed.substring(firstBrace);
+    }
 
-      if (jsonCandidate.startsWith("[") || jsonCandidate.startsWith("{")) {
+    if (jsonCandidate.startsWith("[") || jsonCandidate.startsWith("{")) {
+      try {
         const data = JSON.parse(jsonCandidate);
         const processList: WinProcessItem[] = Array.isArray(data)
           ? data
           : [data];
         return this.mapProcessItems(processList);
+      } catch {
+        // Not valid JSON (e.g. WMIC CSV row containing '[' or '{'); continue to CSV parser
       }
+    }
 
+    try {
       // 2. Try parsing CSV (wmic output)
       // Header: Node,CommandLine,ParentProcessId,ProcessId (sorted alphabetically by column name in /format:csv)
       if (stdout.includes("CommandLine") && stdout.includes("ProcessId")) {
@@ -107,24 +108,17 @@ export class WindowsStrategy implements PlatformStrategy {
           const row = line.trim();
           if (!row || row.startsWith("Node,")) continue; // Skip header
 
-          // WMIC CSV format: Node, "CommandLine", ParentProcessId, ProcessId
-          // But sometimes quotes are missing or different.
-          // Crucially, ProcessId is the last number.
-
-          // Quick check: does it look like our process?
-          if (!SERVER_PORT_PATTERN.test(row)) continue;
-
           // Extract PPID and PID (last two numbers)
           const idsMatch = row.match(/,(\d+),(\d+)\s*$/);
           if (!idsMatch || idsMatch.index === undefined) continue;
 
           const ppid = parseInt(idsMatch[1], 10);
           const pid = parseInt(idsMatch[2], 10);
-          // Strip leading "Node," and trailing ",PPID,PID" so unquoted trailing args don't include ",PPID,PID"
+          // Strip leading "Node," and trailing ",PPID,PID"; strip outer CSV quotes only when wrapping the whole field
           const commandLine = row
             .slice(0, idsMatch.index)
             .replace(/^[^,]+,/, "")
-            .replace(/^"(.*)"$/, "$1");
+            .replace(/^"([^"]*)"$/, "$1");
 
           const info = parseAntigravityProcess(commandLine, pid, ppid, this.hubDeps);
           if (info) {
@@ -316,7 +310,9 @@ export class UnixStrategy implements PlatformStrategy {
   parseListeningPorts(stdout: string, pid: number): number[] {
     const ports: number[] = [];
     const pidStr = String(pid);
-    const lines = stdout.split("\n");
+    const lines = stdout.split(/\r?\n/);
+    const hostPattern = "(?:\\*|[\\d.]+(?:%[^\\s:]+)?|\\[[\\da-f:.]+(?:%[^\\s\\]]+)?\\](?:%[^\\s:]+)?|[\\da-f:.]+(?:%[^\\s:]+)?)";
+    const lsofPortRegex = new RegExp(`(?:TCP|UDP)\\s+${hostPattern}:(\\d+)\\s+\\(LISTEN\\)`, "i");
 
     if (this.platform === "darwin") {
       // lsof output format: COMMAND PID USER FD TYPE ... NAME
@@ -326,9 +322,7 @@ export class UnixStrategy implements PlatformStrategy {
         const parts = line.trim().split(/\s+/);
         // Check if line belongs to target PID (second column)
         if (parts.length >= 2 && parts[1] === pidStr) {
-          const portMatch = line.match(
-            /(?:TCP|UDP)\s+(?:\*|[\d.]+|\[[\da-f:]+\]):(\d+)\s+\(LISTEN\)/i,
-          );
+          const portMatch = line.match(lsofPortRegex);
           if (portMatch) {
             const port = parseInt(portMatch[1], 10);
             if (!ports.includes(port)) {
@@ -339,10 +333,8 @@ export class UnixStrategy implements PlatformStrategy {
       }
     } else {
       // Linux: ss output already filters by pid via grep in command
-      // But we still apply PID check for lsof fallback
-      let match;
-      const ssRegex =
-        /LISTEN\s+\d+\s+\d+\s+(?:\*|[\d.]+|\[[\da-f:]*\]):(\d+)/gi;
+      let match: RegExpExecArray | null;
+      const ssRegex = new RegExp(`LISTEN\\s+\\d+\\s+\\d+\\s+${hostPattern}:(\\d+)`, "gi");
       while ((match = ssRegex.exec(stdout)) !== null) {
         const port = parseInt(match[1], 10);
         if (!ports.includes(port)) {
@@ -354,14 +346,25 @@ export class UnixStrategy implements PlatformStrategy {
         for (const line of lines) {
           const parts = line.trim().split(/\s+/);
           if (parts.length >= 2 && parts[1] === pidStr) {
-            const portMatch = line.match(
-              /(?:TCP|UDP)\s+(?:\*|[\d.]+|\[[\da-f:]+\]):(\d+)\s+\(LISTEN\)/i,
-            );
+            const portMatch = line.match(lsofPortRegex);
             if (portMatch) {
               const port = parseInt(portMatch[1], 10);
               if (!ports.includes(port)) {
                 ports.push(port);
               }
+            }
+          }
+        }
+      }
+      if (ports.length === 0) {
+        // netstat -tulpn fallback - match LISTEN and exact PID/program
+        const netstatRegex = new RegExp(`^\\s*tcp\\S*\\s+\\S+\\s+\\S+\\s+${hostPattern}:(\\d+)\\s+\\S+\\s+LISTEN\\s+(\\d+)/\\S+`, "i");
+        for (const line of lines) {
+          const portMatch = line.match(netstatRegex);
+          if (portMatch && parseInt(portMatch[2], 10) === pid) {
+            const port = parseInt(portMatch[1], 10);
+            if (!ports.includes(port)) {
+              ports.push(port);
             }
           }
         }

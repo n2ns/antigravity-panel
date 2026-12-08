@@ -382,5 +382,25 @@ suite('ConfigManager Test Suite', () => {
     test('should return default when key not set', () => {
       assert.strictEqual(configManager.get('unknownKey', 'fallback'), 'fallback');
     });
+
+    test('should clamp bounds and reject NaN/non-numeric strings in get() and dashboard.uiScale', () => {
+      mockReader.set('system.autoAcceptInterval', 99999);
+      assert.strictEqual(configManager.get('system.autoAcceptInterval', 800), 5000);
+      mockReader.set('system.autoAcceptInterval', NaN);
+      assert.strictEqual(configManager.get('system.autoAcceptInterval', 800), 800);
+      mockReader.set('system.autoAcceptInterval', 'fast');
+      assert.strictEqual(configManager.get('system.autoAcceptInterval', 800), 800);
+
+      mockReader.set('cache.scanInterval', 5000);
+      assert.strictEqual(configManager.get('cache.scanInterval', 120), 600);
+      mockReader.set('cache.scanInterval', NaN);
+      assert.strictEqual(configManager.get('cache.scanInterval', 120), 120);
+
+      mockReader.set('dashboard.uiScale', 'invalid');
+      assert.strictEqual(configManager.getConfig()['dashboard.uiScale'], 1.0);
+      assert.strictEqual(configManager.get('dashboard.uiScale', 1.0), 1.0);
+      mockReader.set('dashboard.uiScale', NaN);
+      assert.strictEqual(configManager.getConfig()['dashboard.uiScale'], 1.0);
+    });
   });
 });

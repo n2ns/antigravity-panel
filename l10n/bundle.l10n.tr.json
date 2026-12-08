@@ -121,5 +121,6 @@
     "Antigravity Panel: Output channel not initialized.": "Antigravity Panel: Çıktı kanalı başlatılmadı.",
     "Failed to open file: {0}": "Dosya açılamadı: {0}",
     "Failed to create configuration file: {0}": "Yapılandırma dosyası oluşturulamadı: {0}",
-    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Antigravity tarafından bildirilen ve bu havuzdaki tüm modellerce paylaşılan resmi 5 saatlik limit."
+    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Antigravity tarafından bildirilen ve bu havuzdaki tüm modellerce paylaşılan resmi 5 saatlik limit.",
+    "Server processes were found for other workspaces, not this one.": "Diğer çalışma alanları için sunucu süreçleri bulundu, ancak bu çalışma alanı için bulunamadı."
 }

@@ -1,4 +1,6 @@
 import * as assert from 'assert';
+import * as sinon from 'sinon';
+import * as wslMod from '../../shared/utils/wsl';
 import { ProcessFinder, formatExecOutcome, sanitizeDiagnostics } from '../../shared/platform/process_finder';
 import type { PlatformStrategy } from '../../shared/utils/types';
 
@@ -323,6 +325,42 @@ suite('Diagnostics Detail Test Suite', () => {
             assert.ok(!sanitized.includes('/Users/bob/'));
             assert.ok(sanitized.includes('C:\\Users\\***\\AppData'));
             assert.ok(sanitized.includes('/Users/***/app'));
+
+            const lowercaseMixed = 'c:/users/Alice/proj /mnt/c/users/Bob/app';
+            const lowercaseSanitized = sanitizeDiagnostics(lowercaseMixed);
+            assert.ok(!lowercaseSanitized.includes('/Alice/'), 'Lowercase Windows forward-slash user path must be redacted');
+            assert.ok(!lowercaseSanitized.includes('/Bob/'), 'Lowercase WSL mount user path must be redacted');
+        });
+
+        test('truncating long diagnostic process output at 800 chars does not leak truncated quoted paths', async () => {
+            const longOutput = 'x'.repeat(785) + ' --add-dir="/home/alice/secret workspace repo"';
+            setExecute(async (command) => {
+                if (command === 'mock_diag') return { stdout: longOutput, stderr: '' };
+                return { stdout: '', stderr: '' };
+            });
+
+            await runDiagnostics();
+            assert.ok(!finder.diagnosticSummary.includes('secret'), 'Truncated quoted path suffix must not leak');
+        });
+
+        test('WSL Host IP attempt omits "undefined" prefix when testPort returns HTTP error without error string', async () => {
+            const sandbox = sinon.createSandbox();
+            try {
+                sandbox.stub(wslMod, 'isWsl').returns(true);
+                sandbox.stub(wslMod, 'getWslHostIp').returns('172.28.16.1');
+                finder.mockStdout = JSON.stringify([{ pid: 101, ppid: process.ppid, extensionPort: 58001, csrfToken: 't1' }]);
+                finder.mockPortStdout = JSON.stringify([58001]);
+                finder.mockTestResults = {
+                    58001: { success: false, statusCode: 403, protocol: 'https' }, // error is undefined
+                };
+
+                await finder.runTryDetect();
+                const wslAttempt = finder.attemptDetails.find(a => a.hostname === '172.28.16.1');
+                assert.ok(wslAttempt);
+                assert.strictEqual(wslAttempt!.error, undefined);
+            } finally {
+                sandbox.restore();
+            }
         });
 
         test('reports diagnostic command failure with its exit code and still cross-checks', async () => {

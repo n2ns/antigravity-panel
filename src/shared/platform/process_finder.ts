@@ -71,7 +71,7 @@ export function sanitizeDiagnostics(text: string): string {
     .replace(/(--(?:extension_server_)?csrf_token(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
     .replace(/(--(?:workspace_id|add-dir)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
     .replace(/([A-Za-z]:\\Users\\)([^\\\s"']+)/gi, "$1***")
-    .replace(/(\/(?:Users|home)\/)([^/\s"']+)/g, "$1***");
+    .replace(/(\/(?:Users|home)\/)([^/\s"']+)/gi, "$1***");
 }
 
 export class ProcessFinder {
@@ -217,7 +217,7 @@ export class ProcessFinder {
 
       if (stdout && stdout.trim()) {
         relatedOutputEmpty = false;
-        parts.push("Related process output:", stdout.trim().substring(0, 800));
+        parts.push("Related process output:", sanitizeDiagnostics(stdout).trim().substring(0, 800));
         infoLog(
           `📋 Related processes found:\n${sanitizeDiagnostics(stdout).substring(0, 2000)}`,
         );
@@ -688,7 +688,7 @@ export class ProcessFinder {
             port,
             hostname: hostIp,
             statusCode: result.statusCode,
-            error: result.error + " (WSL Host IP)",
+            error: result.error ? `${result.error} (WSL Host IP)` : undefined,
             protocol: result.protocol,
             portSource,
           });

@@ -170,6 +170,15 @@ export class ConnectionService<D extends ServerDetector = ServerDetector> {
         const result = await this.deps.refreshQuota();
         if (result === 'failed') {
             void this.reconnect({ supersede: this.inFlightBackground });
+        } else if (result === 'ok' && this.inFlight && this.inFlightBackground) {
+            this.beginGeneration();
+            this.inFlight = null;
+            this.inFlightBackground = false;
+            this.connected = true;
+            this.consecutiveFailures = 0;
+            this.backoffAttempts = 0;
+            this.authFailed = false;
+            this.deps.setStatus('connected', null);
         } else {
             this.recordFetchResult(gen, result, false);
         }
@@ -272,9 +281,10 @@ export class ConnectionService<D extends ServerDetector = ServerDetector> {
             return;
         }
         if (result === 'ok') {
+            const wasConnected = this.connected;
             this.consecutiveFailures = 0;
             this.markServerAnswered();
-            if (this.authFailed) {
+            if (!wasConnected || this.authFailed) {
                 this.authFailed = false;
                 this.deps.setStatus('connected', null);
             }

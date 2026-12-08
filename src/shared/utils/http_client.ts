@@ -18,13 +18,17 @@ function isLoopbackOrPrivateIpv4Octets(a: number, b: number): boolean {
     || (a === 192 && b === 168);
 }
 
+export function normalizeRequestHostname(hostname: string): string {
+  return hostname.trim().replace(/^\[(.*)\]$/, "$1");
+}
+
 /**
  * Returns true only for loopback addresses or RFC 1918 private IPv4 addresses
  * (used by WSL2 NAT host connections). Non-local hosts never disable TLS
  * certificate verification or downgrade from HTTPS to plaintext HTTP.
  */
 export function isLocalOrPrivateHost(hostname: string): boolean {
-  const normalized = hostname.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1");
+  const normalized = normalizeRequestHostname(hostname).toLowerCase();
   const hostNoDot = normalized.endsWith(".") ? normalized.slice(0, -1) : normalized;
   if (hostNoDot === "localhost" || normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") {
     return true;
@@ -98,25 +102,27 @@ function setCachedProtocol(hostname: string, port: number, protocol: Protocol): 
  * Send HTTP/HTTPS request (with automatic fallback)
  */
 export async function httpRequest<T>(options: HttpRequestOptions): Promise<HttpResponse<T>> {
-  const { hostname, port, allowFallback = true } = options;
-  const trustedLocal = isLocalOrPrivateHost(hostname);
+  const { port, allowFallback = true } = options;
+  const normalizedHostname = normalizeRequestHostname(options.hostname);
+  const normalizedOptions: HttpRequestOptions = { ...options, hostname: normalizedHostname };
+  const trustedLocal = isLocalOrPrivateHost(normalizedHostname);
   const effectiveAllowFallback = trustedLocal && allowFallback;
 
   // Non-local hosts always use verified HTTPS and never downgrade to HTTP
   if (!trustedLocal) {
-    return doRequest<T>(options, "https", false);
+    return doRequest<T>(normalizedOptions, "https", false);
   }
 
   // Check cached protocol
-  const cachedProtocol = getCachedProtocol(hostname, port);
+  const cachedProtocol = getCachedProtocol(normalizedHostname, port);
 
   // If cached is HTTP, use HTTP directly
   if (cachedProtocol === "http") {
-    return requestWithProtocolFallback<T>(options, "http", "https", effectiveAllowFallback);
+    return requestWithProtocolFallback<T>(normalizedOptions, "http", "https", effectiveAllowFallback);
   }
 
   // Try HTTPS
-  return requestWithProtocolFallback<T>(options, "https", "http", effectiveAllowFallback);
+  return requestWithProtocolFallback<T>(normalizedOptions, "https", "http", effectiveAllowFallback);
 }
 
 async function requestWithProtocolFallback<T>(
@@ -148,7 +154,8 @@ async function requestWithProtocolFallback<T>(
  * Send a single request
  */
 function doRequest<T>(options: HttpRequestOptions, protocol: Protocol, allowSelfSigned: boolean): Promise<HttpResponse<T>> {
-  const { hostname, port, path, method, headers = {}, body, timeout = 5000 } = options;
+  const { port, path, method, headers = {}, body, timeout = 5000 } = options;
+  const hostname = normalizeRequestHostname(options.hostname);
 
   return new Promise((resolveOnce, rejectOnce) => {
     let settled = false;

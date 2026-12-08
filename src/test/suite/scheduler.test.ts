@@ -146,4 +146,27 @@ suite('Scheduler Test Suite', () => {
             clock.restore();
         }
     });
+
+    test('should refuse NaN or non-positive intervals on start() and updateInterval()', () => {
+        for (const badInterval of [NaN, 0, -100, Infinity]) {
+            scheduler.register({
+                name: `bad-${String(badInterval)}`,
+                interval: badInterval,
+                execute: () => { }
+            });
+            assert.strictEqual(scheduler.start(`bad-${String(badInterval)}`), false);
+            assert.strictEqual(scheduler.stop(`bad-${String(badInterval)}`), false);
+        }
+
+        scheduler.register({
+            name: 'valid-task',
+            interval: 1000,
+            execute: () => { }
+        });
+        assert.strictEqual(scheduler.start('valid-task'), true);
+        assert.strictEqual(scheduler.updateInterval('valid-task', NaN), false);
+        assert.strictEqual(scheduler.updateInterval('valid-task', -50), false);
+        assert.strictEqual(scheduler.stop('valid-task'), true);
+        scheduler.dispose();
+    });
 });

@@ -713,7 +713,7 @@ suite('AutomationService Test Suite', () => {
             'Remove-Item -Recurse -Force C:\\build', 'Remove-Item C:\\build -Recurse', 'Remove-Item . -r',
             'del /s /q C:\\build', 'del /q /s *.*', 'del /f/s/q build', 'erase /s build',
             'rmdir /s /q C:\\build', 'rd /s build', 'RMDIR /S build',
-            'git push --force origin main', 'DROP TABLE users', 'mkfs.ext4 /dev/sda1', 'dd if=/dev/zero of=/dev/sda',
+            'git push --force origin main', 'git -C /repo push --force', 'DROP TABLE users', 'mkfs.ext4 /dev/sda1', 'dd if=/dev/zero of=/dev/sda',
             'find / -delete', 'find ~ -name "*.log" -delete', 'find /usr -delete', 'find ~/Downloads -type f -delete',
             'git push origin +main', 'git push -fu origin main',
             'rm -r -fo C:\\Users\\me\\project', 'ri -recurse -force C:\\build', 'rd -r C:\\build', 'rm -rf C:/Users/me/project',
@@ -724,7 +724,7 @@ suite('AutomationService Test Suite', () => {
             'git clean -n', 'git clean --dry-run', 'git clean -nd', 'git push --force-with-lease',
             'Remove-Item foo.txt', 'Get-ChildItem -Recurse', 'del file.txt', 'del /q file.txt',
             'rmdir build', 'rmdir /q build', 'model /s', 'npm test',
-            'find . -name x -delete', 'find ./src -name "*.tmp" -delete', 'git push origin main', 'rm -r build', 'cd src && rm -rf dist'
+            'find . -name x -delete', 'find ./src -name "*.tmp" -delete', 'git push origin main', 'git push origin feat && rm -f tmp.log', 'rm -r build', 'cd src && rm -rf dist'
         ];
         for (const text of dangerous) assert.ok(isDangerous(text), `Should flag: ${text}`);
         for (const text of ordinary) assert.ok(!isDangerous(text), `Should not flag: ${text}`);
@@ -887,7 +887,7 @@ suite('AutomationService Test Suite', () => {
 
         evaluate.resolves(undefined);
         await service['performCdpAutoAccept'](service['runGeneration']);
-        assert.strictEqual(service.getStatus().cdp, 'connected', 'No scan result is not evidence of a missing panel');
+        assert.strictEqual(service.getStatus().cdp, 'unknown', 'No scan result must report unknown rather than connected');
     });
 
     test('a skipped action still on screen should not refresh the status on every pass', async () => {
@@ -944,10 +944,10 @@ suite('AutomationService Test Suite', () => {
         assert.strictEqual(service.getStatus().cdp, 'connected');
         assert.strictEqual(service.getStatus().lastAction, null);
 
-        // A result without a boolean panel flag counts as no result, not as a missing panel
+        // A result without a boolean panel flag counts as no result (scanned === false -> unknown)
         evaluate.resolves([{ outcome: 'accepted', label: 'accept' }]);
         await service['performCdpAutoAccept'](service['runGeneration']);
-        assert.strictEqual(service.getStatus().cdp, 'connected');
+        assert.strictEqual(service.getStatus().cdp, 'unknown');
         assert.strictEqual(service.getStatus().lastAction, null);
     });
 
@@ -1076,5 +1076,18 @@ suite('AutomationService Test Suite', () => {
         clock.tick(1);
         runScan();
         assert.strictEqual(realExpander.clickCount, 2);
+    });
+
+    test('multiline button labels ("Accept\\nAll", "Run\\nAlt+⏎") are normalized and clicked', () => {
+        service.setAcceptTerminalCommands(true);
+        const harness = createClickerHarness('npm test');
+        harness.button.innerText = 'Run\nAlt+⏎';
+        const acceptAll = new ClickerElement('BUTTON', 'Accept\nAll');
+        harness.panel.append(acceptAll);
+
+        const result = harness.execute(service['getClickerScript']());
+        assert.strictEqual(harness.button.clickCount, 1);
+        assert.strictEqual(acceptAll.clickCount, 1);
+        assert.strictEqual(result.events.filter((e: any) => e.outcome === 'accepted').length, 2);
     });
 });

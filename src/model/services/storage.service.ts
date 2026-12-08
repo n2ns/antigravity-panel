@@ -144,9 +144,11 @@ export class StorageService implements IStorageService {
                 items: []
             };
 
-            // Find points within this time bucket
+            // Find points within this time bucket (final bucket includes samples at exact now)
+            const isLastBucket = i === bucketCount - 1;
             const pointsInBucket = relevantHistory.filter(
-                p => p.timestamp >= bucket.startTime && p.timestamp < bucket.endTime
+                p => p.timestamp >= bucket.startTime
+                    && (isLastBucket ? p.timestamp <= bucket.endTime : p.timestamp < bucket.endTime)
             );
 
             const pointsBefore = relevantHistory.filter(p => p.timestamp < bucket.startTime);
@@ -277,6 +279,20 @@ export class StorageService implements IStorageService {
         await this.globalState.update('tfa.lastTokenUsage', tokenUsage);
     }
 
+    /**
+     * Get the last recorded editor activity timestamp
+     */
+    getLastEditorActivityTime(): number {
+        return this.globalState.get<number>('tfa.lastEditorActivityTime', 0);
+    }
+
+    /**
+     * Persist the last editor activity timestamp
+     */
+    async setLastEditorActivityTime(timestamp: number): Promise<void> {
+        await this.globalState.update('tfa.lastEditorActivityTime', timestamp);
+    }
+
     // ==================== Core Logic ====================
 
     private load(): void {
@@ -290,7 +306,35 @@ export class StorageService implements IStorageService {
     private async save(): Promise<void> {
         const now = Date.now();
         const cutoff = this.getHistoryCutoff(now);
-        this.history = this.downsample(this.history.filter(p => p.timestamp > cutoff), now);
+        const stored = this.globalState.get<QuotaHistoryPoint[]>(STORAGE_KEY);
+        const mergedMap = new Map<number, QuotaHistoryPoint>();
+
+        const mergePoints = (list: QuotaHistoryPoint[]) => {
+            for (const p of list) {
+                if (p.timestamp <= cutoff) continue;
+                const existing = mergedMap.get(p.timestamp);
+                if (!existing) {
+                    mergedMap.set(p.timestamp, {
+                        timestamp: p.timestamp,
+                        usage: { ...p.usage },
+                        ...(p.resets && p.resets.length > 0 ? { resets: [...p.resets] } : {}),
+                    });
+                } else {
+                    const resets = [...new Set([...(existing.resets ?? []), ...(p.resets ?? [])])];
+                    mergedMap.set(p.timestamp, {
+                        timestamp: p.timestamp,
+                        usage: { ...existing.usage, ...p.usage },
+                        ...(resets.length > 0 ? { resets } : {}),
+                    });
+                }
+            }
+        };
+
+        if (Array.isArray(stored)) mergePoints(stored);
+        mergePoints(this.history);
+
+        const sorted = Array.from(mergedMap.values()).sort((a, b) => a.timestamp - b.timestamp);
+        this.history = this.downsample(sorted, now);
         await this.globalState.update(STORAGE_KEY, this.history);
     }
 
@@ -312,23 +356,35 @@ export class StorageService implements IStorageService {
         const rawCutoff = now - RAW_RETENTION_MS;
         const out: QuotaHistoryPoint[] = [];
         let currentSlot: number | null = null;
+        let canReplaceLast = false;
 
         for (const p of points) {
             if (p.timestamp > rawCutoff) {
                 out.push(p);
                 currentSlot = null;
+                canReplaceLast = false;
                 continue;
             }
             const slot = Math.floor(p.timestamp / DOWNSAMPLE_SLOT_MS);
-            if (slot === currentSlot && out.length > 0) {
-                const kept = out[out.length - 1];
-                const resets = [...new Set([...(kept.resets ?? []), ...(p.resets ?? [])])];
-                const merged: QuotaHistoryPoint = { timestamp: p.timestamp, usage: p.usage };
-                if (resets.length > 0) merged.resets = resets;
-                out[out.length - 1] = merged;
-            } else {
+            const prev = out.length > 0 ? out[out.length - 1] : null;
+            const hasReset = Boolean(p.resets && p.resets.length > 0);
+            const isGapAnchor = prev === null || p.timestamp - prev.timestamp > MAX_CONTINUOUS_SAMPLE_GAP_MS;
+
+            if (hasReset) {
+                // Keep reset markers intact without overwriting pre-reset samples or merging later points into them
                 out.push(p);
                 currentSlot = slot;
+                canReplaceLast = false;
+            } else if (isGapAnchor || slot !== currentSlot) {
+                // Preserve anchor samples after sampling gaps so interval consumption in the first slot survives
+                out.push(p);
+                currentSlot = slot;
+                canReplaceLast = !isGapAnchor;
+            } else if (!canReplaceLast) {
+                out.push(p);
+                canReplaceLast = true;
+            } else {
+                out[out.length - 1] = p;
             }
         }
         return out;

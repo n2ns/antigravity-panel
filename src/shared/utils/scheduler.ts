@@ -69,7 +69,7 @@ export class Scheduler {
    */
   start(name: string): boolean {
     const task = this.tasks.get(name);
-    if (!task) return false;
+    if (!task || !Number.isFinite(task.interval) || task.interval <= 0) return false;
 
     // If already running, stop first
     this.stop(name);
@@ -112,6 +112,7 @@ export class Scheduler {
    * Update task execution interval
    */
   updateInterval(name: string, interval: number): boolean {
+    if (!Number.isFinite(interval) || interval <= 0) return false;
     const task = this.tasks.get(name);
     if (!task) return false;
 

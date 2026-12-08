@@ -294,6 +294,28 @@ suite('Platform Strategies Test Suite', () => {
             assert.strictEqual(result![0].csrfToken, 'csv-hub-token');
             assert.strictEqual(result![0].httpsPort, 37051);
         });
+
+        test('should parse WMIC CSV lines containing brackets/braces, paired arg quotes, and hub processes without CLI port', () => {
+            const hubStrategy = new WindowsStrategy(makeHubDeps({
+                '/home/dev/.gemini/antigravity/daemon/hub_38107.json': JSON.stringify({
+                    pid: 13532,
+                    httpsPort: 37051,
+                    httpPort: 38107,
+                    csrfToken: 'csv-no-port-token',
+                }),
+            }));
+            const csv = [
+                'Node,CommandLine,ParentProcessId,ProcessId',
+                'PC,"C:\\bin\\agy.exe" --hub --app_data_dir=antigravity --add-dir "C:\\Work\\proj[1]\\My App",25312,13532',
+            ].join('\r\n');
+
+            const result = hubStrategy.parseProcessInfo(csv);
+            assert.ok(result, 'WMIC CSV with brackets and no CLI port must still parse');
+            assert.strictEqual(result![0].pid, 13532);
+            assert.strictEqual(result![0].csrfToken, 'csv-no-port-token');
+            assert.strictEqual(result![0].extensionPort, 38107);
+            assert.strictEqual(result![0].workspaceId, 'file_c_3A_Work_proj_5B1_5D_My_20App');
+        });
     });
 
     suite('UnixStrategy - macOS', () => {
@@ -478,6 +500,22 @@ language 12345 user   11u  IPv4  12346      0t0  TCP 127.0.0.1:42101 (LISTEN)`;
         test('should return empty array for empty output', () => {
             const ports = strategy.parseListeningPorts('', 12345);
             assert.deepStrictEqual(ports, []);
+        });
+
+        test('should parse Linux netstat output, IPv4-mapped IPv6, and %lo scoped interfaces', () => {
+            const netstatOutput = [
+                'tcp        0      0 127.0.0.1%lo:42100      0.0.0.0:*               LISTEN      12345/language_server',
+                'tcp6       0      0 [::ffff:127.0.0.1]:42101 :::*                   LISTEN      12345/agy',
+                'tcp6       0      0 [::1]%lo:42102          :::*                    LISTEN      12345/agy',
+                'tcp        0      0 127.0.0.1:49999         0.0.0.0:*               LISTEN      123450/other',
+            ].join('\n');
+            assert.deepStrictEqual(strategy.parseListeningPorts(netstatOutput, 12345), [42100, 42101, 42102]);
+
+            const ssOutput = [
+                'LISTEN 0 128 [::ffff:127.0.0.1]:43100 *:* users:(("agy",pid=12345,fd=9))',
+                'LISTEN 0 128 127.0.0.1%lo:43101 *:* users:(("agy",pid=12345,fd=10))',
+            ].join('\n');
+            assert.deepStrictEqual(strategy.parseListeningPorts(ssOutput, 12345), [43100, 43101]);
         });
     });
     suite('agy hub discovery files on disk', () => {

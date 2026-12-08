@@ -189,7 +189,9 @@
             "prefixes": [
                 "gemini-4-argon",
                 "gemini 4 argon",
-                "orchestrator (argon)"
+                "orchestrator (argon)",
+                "orchestrator-argon",
+                "argon"
             ],
             "models": [
                 {

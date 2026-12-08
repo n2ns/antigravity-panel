@@ -192,6 +192,16 @@ export interface IStorageService {
     getLastCacheWarningTime(): number;
 
     /**
+     * Get the last recorded editor activity timestamp across windows
+     */
+    getLastEditorActivityTime?(): number;
+
+    /**
+     * Persist the latest editor activity timestamp across windows
+     */
+    setLastEditorActivityTime?(timestamp: number): Promise<void>;
+
+    /**
      * Set last cache warning time
      */
     setLastCacheWarningTime(time: number): Promise<void>;

@@ -354,6 +354,7 @@ suite('ConnectionService Test Suite', () => {
         assert.strictEqual(await service.refreshNow(), 'ok');
         assert.strictEqual(service.isConnected, true);
         assert.strictEqual(timers.pending.size, 0);
+        assert.deepStrictEqual(statuses.at(-1), ['connected', null]);
     });
 
     test('a failed manual refresh joins a foreground reconnect but supersedes a background probe', async () => {
@@ -710,5 +711,100 @@ suite('ConnectionService Test Suite', () => {
         assert.strictEqual(timers.pending.size, 1, 'Backoff armed');
         service.dispose();
         assert.strictEqual(timers.pending.size, 0);
+    });
+
+    test('a successful manual refresh supersedes an in-flight background probe so late failure cannot revert status', async () => {
+        const releases: Array<(info: LanguageServerInfo | null) => void> = [];
+        service.dispose();
+        service = create({
+            createDetector: () => new FakeDetector(d => {
+                detectCalls++;
+                d.failureReason = 'no_process';
+                return new Promise(resolve => { releases.push(resolve); });
+            }),
+        });
+
+        // Boot fails -> background backoff armed
+        const boot = service.reconnect();
+        await flush();
+        releases[0](null);
+        await flush();
+        timers.fireNext();
+        await flush();
+        releases[1](null);
+        await flush();
+        timers.fireNext();
+        await flush();
+        releases[2](null);
+        await boot;
+
+        // Fire background probe (releases[3]) which stays in flight
+        timers.fireNext();
+        await flush();
+        statuses = [];
+
+        // Manual refresh succeeds while background probe is still running
+        refreshResults = [true];
+        assert.strictEqual(await service.refreshNow(), 'ok');
+        assert.strictEqual(service.isConnected, true);
+        assert.deepStrictEqual(statuses.at(-1), ['connected', null]);
+
+        // In-flight background probe now fails: must NOT overwrite status back to 'failed'
+        releases[3](null);
+        await flush();
+        assert.strictEqual(service.isConnected, true);
+        assert.ok(statuses.every(([s]) => s !== 'failed'), 'Late background probe must not revert status to failed');
+        assert.strictEqual(timers.pending.size, 0, 'Backoff timer must not be re-armed');
+    });
+
+    test('refreshNow emits connected even if a background probe finishes with failed while refreshQuota is awaiting', async () => {
+        const releases: Array<(info: LanguageServerInfo | null) => void> = [];
+        let finishRefresh!: (result: 'ok' | 'failed') => void;
+        let customRefresh = false;
+        service.dispose();
+        service = create({
+            createDetector: () => new FakeDetector(d => {
+                detectCalls++;
+                d.failureReason = 'no_process';
+                return new Promise(resolve => { releases.push(resolve); });
+            }),
+            refreshQuota: () => {
+                if (customRefresh) {
+                    return new Promise<'ok' | 'failed'>(resolve => { finishRefresh = resolve; });
+                }
+                const next = refreshResults.shift() ?? false;
+                return Promise.resolve(typeof next === 'string' ? next : next ? 'ok' : 'failed');
+            },
+        });
+
+        const boot = service.reconnect();
+        await flush();
+        releases[0](null);
+        await flush();
+        timers.fireNext();
+        await flush();
+        releases[1](null);
+        await flush();
+        timers.fireNext();
+        await flush();
+        releases[2](null);
+        await boot;
+
+        // Start background probe (releases[3])
+        timers.fireNext();
+        await flush();
+        statuses = [];
+
+        // Start manual refreshNow(), then let background probe fail BEFORE refreshQuota resolves
+        customRefresh = true;
+        const manual = service.refreshNow();
+        releases[3](null);
+        await flush();
+        assert.deepStrictEqual(statuses.at(-1), ['failed', 'no_process']);
+
+        finishRefresh('ok');
+        assert.strictEqual(await manual, 'ok');
+        assert.strictEqual(service.isConnected, true);
+        assert.deepStrictEqual(statuses.at(-1), ['connected', null]);
     });
 });

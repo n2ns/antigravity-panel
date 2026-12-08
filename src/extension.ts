@@ -234,7 +234,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           const reasonMap: Record<string, string> = {
             'no_process': vscode.l10n.t("No server process found."),
             'no_port': vscode.l10n.t("Process found but no listening port detected."),
-            'auth_failed': vscode.l10n.t("Handshake failed (possible login issue).")
+            'auth_failed': vscode.l10n.t("Handshake failed (possible login issue)."),
+            'workspace_mismatch': vscode.l10n.t("Server processes were found for other workspaces, not this one.")
           };
           summary = `❌ ${reasonMap[reason || 'unknown'] || vscode.l10n.t("Detection failed")}`;
         }
@@ -431,7 +432,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         const messages: Record<string, string> = {
           'no_process': vscode.l10n.t("Local server not found"),
           'no_port': vscode.l10n.t("Server process found but no listening port detected"),
-          'auth_failed': vscode.l10n.t("Handshake with server failed (CSRF check failed)")
+          'auth_failed': vscode.l10n.t("Handshake with server failed (CSRF check failed)"),
+          'workspace_mismatch': vscode.l10n.t("Server processes were found for other workspaces, not this one.")
         };
 
         let message = messages[reason];
@@ -472,6 +474,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       },
     }, { retries: MAX_BOOT_RETRY, retryDelayMs: BOOT_RETRY_DELAY_MS });
     connectionService = connection;
+    appViewModel.setQuotaRefreshHandler(async () => (await connection.refreshNow()) === 'ok');
 
     // Attempt connection immediately, fallback to background retry cycle if server is booting
     const INITIAL_CONNECTION_DELAY_MS = 50;

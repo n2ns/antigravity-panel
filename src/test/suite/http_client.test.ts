@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as http from 'http';
 import * as https from 'https';
-import { httpRequest, testPort, clearProtocolCache, isLocalOrPrivateHost } from '../../shared/utils/http_client';
+import { httpRequest, testPort, clearProtocolCache, isLocalOrPrivateHost, normalizeRequestHostname } from '../../shared/utils/http_client';
 import { ProcessFinder } from '../../shared/platform/process_finder';
 
 const TEST_TLS_KEY = `-----BEGIN PRIVATE KEY-----
@@ -313,5 +313,47 @@ suite('HttpClient Test Suite', function () {
         assert.ok([200, 401, 403].includes(result.statusCode ?? 0), 'Should receive a response from the Language Server');
         assert.strictEqual(result.success, result.statusCode === 200);
         assert.ok(result.protocol === 'http' || result.protocol === 'https');
+    });
+
+    test('httpRequest strips IPv6 brackets and connects over IPv6 loopback', async () => {
+        assert.strictEqual(normalizeRequestHostname('[::1]'), '::1');
+        assert.strictEqual(normalizeRequestHostname('::1'), '::1');
+        assert.strictEqual(normalizeRequestHostname(' [::ffff:127.0.0.1] '), '::ffff:127.0.0.1');
+
+        const server = http.createServer((_req, res) => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true }));
+        });
+        let port = 0;
+        try {
+            await new Promise<void>((resolve, reject) => {
+                server.once('error', reject);
+                server.listen(0, '::1', () => {
+                    const addr = server.address();
+                    port = addr && typeof addr !== 'string' ? addr.port : 0;
+                    resolve();
+                });
+            });
+        } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code === 'EAFNOSUPPORT' || code === 'EADDRNOTAVAIL') {
+                return;
+            }
+            throw err;
+        }
+
+        try {
+            const response = await httpRequest<{ ok: boolean }>({
+                hostname: '[::1]',
+                port,
+                path: '/ok',
+                method: 'GET',
+                allowFallback: true,
+            });
+            assert.strictEqual(response.statusCode, 200);
+            assert.strictEqual(response.data.ok, true);
+        } finally {
+            await close(server);
+        }
     });
 });

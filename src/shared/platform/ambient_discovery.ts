@@ -33,25 +33,26 @@ export function parseAmbientListeningPorts(
 
         if (platform === "win32") {
             const match = line.match(
-                /(?:127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d+)\s+\S+\s+LISTENING\s+(\d+)\s*$/i,
+                /^\s*TCP\s+(?:127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|\[::ffff:127\.0\.0\.1\]):(\d+)\s+(?:0\.0\.0\.0:0|\[::\]:0)\s+\S+\s+(\d+)\s*$/i,
             );
             if (match?.[1] && parseInt(match[2], 10) === pid) {
                 port = parseInt(match[1], 10);
             }
         } else {
+            const hostPattern = "(?:\\*|[\\d.]+(?:%[^\\s:]+)?|\\[[\\da-f:.]+(?:%[^\\s\\]]+)?\\](?:%[^\\s:]+)?|[\\da-f:.]+(?:%[^\\s:]+)?)";
             const ssMatch = line.match(
-                /^\s*LISTEN\s+\S+\s+\S+\s+(?:\*|[\d.]+|\[[\da-f:]+\]|[\da-f:]+):(\d+)\b/i,
+                new RegExp(`^\\s*LISTEN\\s+\\S+\\s+\\S+\\s+${hostPattern}:(\\d+)\\b`, "i"),
             );
             const ssPids = [...line.matchAll(/\bpid=(\d+),/gi)]
                 .map((match) => parseInt(match[1], 10));
 
             const lsofMatch = line.match(
-                /\b(?:TCP|UDP)\s+(?:\*|[\d.]+|\[[\da-f:]+\]|[\da-f:]+):(\d+)\s+\(LISTEN\)/i,
+                new RegExp(`\\b(?:TCP|UDP)\\s+${hostPattern}:(\\d+)\\s+\\(LISTEN\\)`, "i"),
             );
             const lsofPid = parseInt(line.trim().split(/\s+/)[1], 10);
 
             const netstatMatch = line.match(
-                /^\s*tcp\S*\s+\S+\s+\S+\s+(?:\*|[\d.]+|\[[\da-f:]+\]|[\da-f:]+):(\d+)\s+\S+\s+LISTEN\s+(\d+)\/\S+/i,
+                new RegExp(`^\\s*tcp\\S*\\s+\\S+\\s+\\S+\\s+${hostPattern}:(\\d+)\\s+\\S+\\s+LISTEN\\s+(\\d+)\\/\\S+`, "i"),
             );
 
             if (ssMatch?.[1] && ssPids.includes(pid)) {

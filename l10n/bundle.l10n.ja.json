@@ -121,5 +121,6 @@
     "Antigravity Panel: Output channel not initialized.": "Antigravity Panel: 出力チャネルが初期化されていません。",
     "Failed to open file: {0}": "ファイルを開けませんでした: {0}",
     "Failed to create configuration file: {0}": "設定ファイルを作成できませんでした: {0}",
-    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Antigravity が報告する公式 5 時間上限。このプール内の全モデルで共有されます。"
+    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Antigravity が報告する公式 5 時間上限。このプール内の全モデルで共有されます。",
+    "Server processes were found for other workspaces, not this one.": "他のワークスペース用のサーバープロセスは見つかりましたが、このワークスペース用のプロセスは見つかりませんでした。"
 }

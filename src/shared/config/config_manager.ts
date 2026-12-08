@@ -20,7 +20,7 @@ const MIN_AUTO_ACCEPT_INTERVAL = 200;
 
 /** Clamp a numeric setting to its declared range, falling back to the default for non-numbers */
 function clampNumber(value: unknown, defaultValue: number, min: number, max = Infinity): number {
-  if (typeof value !== "number" || Number.isNaN(value)) return defaultValue;
+  if (typeof value !== "number" || !Number.isFinite(value)) return defaultValue;
   return Math.min(Math.max(value, min), max);
 }
 
@@ -86,7 +86,7 @@ export class ConfigManager {
       "dashboard.refreshRate": pollingInterval,
       "dashboard.includeSecondaryModels": this.reader.get<boolean>("dashboard.includeSecondaryModels", false),
       "dashboard.showCreditsCard": this.reader.get<boolean>("dashboard.showCreditsCard", false),
-      "dashboard.uiScale": Math.min(Math.max(this.reader.get<number>("dashboard.uiScale", 1.0), 0.8), 2.0),
+      "dashboard.uiScale": clampNumber(this.reader.get<number>("dashboard.uiScale", 1.0), 1.0, 0.8, 2.0),
       "dashboard.showWeeklyCard": this.reader.get<boolean>("dashboard.showWeeklyCard", true),
 
       // 2. Status Bar Settings
@@ -128,16 +128,20 @@ export class ConfigManager {
 
   get<T>(key: string, defaultValue: T): T {
     const value = this.reader.get<T>(key, defaultValue);
+    const numFallback = typeof defaultValue === "number" && Number.isFinite(defaultValue);
 
     // Enforce safety constraints
-    if (key === "system.autoAcceptInterval" && typeof value === "number") {
-      return Math.max(value, MIN_AUTO_ACCEPT_INTERVAL) as unknown as T;
+    if (key === "system.autoAcceptInterval") {
+      return clampNumber(value, numFallback ? defaultValue : 800, MIN_AUTO_ACCEPT_INTERVAL, 5000) as unknown as T;
     }
-    if (key === "dashboard.refreshRate" && typeof value === "number") {
-      return Math.max(value, MIN_POLLING_INTERVAL) as unknown as T;
+    if (key === "dashboard.refreshRate") {
+      return clampNumber(value, numFallback ? defaultValue : 90, MIN_POLLING_INTERVAL) as unknown as T;
     }
-    if (key === "cache.scanInterval" && typeof value === "number") {
-      return Math.max(value, MIN_CACHE_CHECK_INTERVAL) as unknown as T;
+    if (key === "cache.scanInterval") {
+      return clampNumber(value, numFallback ? defaultValue : 120, MIN_CACHE_CHECK_INTERVAL, 600) as unknown as T;
+    }
+    if (key === "dashboard.uiScale") {
+      return clampNumber(value, numFallback ? defaultValue : 1.0, 0.8, 2.0) as unknown as T;
     }
 
     return value;

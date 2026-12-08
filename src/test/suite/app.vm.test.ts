@@ -1268,9 +1268,6 @@ suite('AppViewModel Test Suite', () => {
             assert.strictEqual(statusClaude?.resetTime, '5h 0m');
             assert.strictEqual(statusClaude?.weekly?.percentage, 0);
 
-            (vscode.window as any).lastInfoMessage = undefined;
-            (vscode.window as any).lastWarningMessage = undefined;
-            (vm as unknown as { checkQuotaNotifications(group: unknown): void }).checkQuotaNotifications(claude!);
             assert.match((vscode.window as any).lastWarningMessage || '', /^CRITICAL Weekly Quota:/);
             assert.strictEqual((vscode.window as any).lastInfoMessage, undefined);
         });
@@ -2112,5 +2109,217 @@ suite('AppViewModel Test Suite', () => {
             const prediction = await runPrediction(null);
             assert.ok(Math.abs(prediction.usageRate - 5 / 1.5) < 0.01, `usageRate ${prediction.usageRate}`);
         });
+
+        test('rate excludes pre-reset consumption in a bucket straddling latestReset', async () => {
+            const now = Date.now();
+            const resetAt = now - 10 * 60 * 1000; // straddles [now - 12m, now - 8m] for 4-min buckets
+            configReader.set('dashboard.historyRange', 90);
+            mockStorage.getLatestResetTime = groupId => (groupId === 'gemini' ? resetAt : null);
+            mockStorage.getRecentHistory = () => [
+                { timestamp: resetAt - 60_000, usage: { gemini: 25 } },
+                { timestamp: resetAt, usage: { gemini: 100 }, resets: ['gemini'] },
+                { timestamp: resetAt + 60_000, usage: { gemini: 99 } },
+                { timestamp: now - 60_000, usage: { gemini: 94 } },
+            ];
+            mockStorage.calculateUsageBuckets = (displayMinutes, bucketMinutes) => {
+                const bucketMs = bucketMinutes * 60 * 1000;
+                const buckets = [];
+                for (let end = now; end > now - displayMinutes * 60 * 1000; end -= bucketMs) {
+                    const start = end - bucketMs;
+                    const items = [];
+                    if (start < resetAt && end > resetAt) {
+                        items.push({ groupId: 'gemini', usage: 30, color: '' }); // polluted by pre-reset consumption
+                    } else if (end === now) {
+                        items.push({ groupId: 'gemini', usage: 5, color: '' });
+                    }
+                    buckets.unshift({ startTime: start, endTime: end, items });
+                }
+                return buckets;
+            };
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [{
+                    modelId: 'MODEL_PLACEHOLDER_M47',
+                    label: 'Gemini 3 Flash',
+                    remainingPercentage: 94,
+                    isExhausted: false,
+                    resetTime: new Date(now + 4.8 * 60 * 60 * 1000),
+                    timeUntilReset: '4h 48m'
+                }]
+            });
+
+            await vm.refreshQuota();
+            const rate = vm.getState().quota.chart.prediction!.usageRate;
+            // Only 1pp (in straddling bucket post-reset) + 5pp = 6pp over 10m = 36pp/h (not 35pp/10m = 210pp/h)
+            assert.ok(Math.abs(rate - 36) < 0.5, `Expected ~36pp/h post-reset rate, got ${rate}`);
+        });
+
+        test('straddling non-final bucket does not double-count a sample at its exact endTime boundary', async () => {
+            const now = Date.now();
+            const resetAt = now - 10 * 60 * 1000; // straddles non-final bucket [now - 12m, now - 8m]
+            const boundary = now - 8 * 60 * 1000;  // exact endTime of straddling bucket (= startTime of next bucket)
+            configReader.set('dashboard.historyRange', 90);
+            mockStorage.getLatestResetTime = groupId => (groupId === 'gemini' ? resetAt : null);
+            mockStorage.getRecentHistory = () => [
+                { timestamp: resetAt, usage: { gemini: 100 }, resets: ['gemini'] },
+                { timestamp: resetAt + 60_000, usage: { gemini: 99 } }, // +1pp inside [resetAt, boundary)
+                { timestamp: boundary, usage: { gemini: 95 } },         // +4pp assigned to next bucket [boundary, now - 4m)
+            ];
+            mockStorage.calculateUsageBuckets = (displayMinutes, bucketMinutes) => {
+                const bucketMs = bucketMinutes * 60 * 1000;
+                const buckets = [];
+                for (let end = now; end > now - displayMinutes * 60 * 1000; end -= bucketMs) {
+                    const start = end - bucketMs;
+                    const items = [];
+                    if (start < resetAt && end > resetAt) {
+                        items.push({ groupId: 'gemini', usage: 20, color: '' });
+                    } else if (start === boundary) {
+                        items.push({ groupId: 'gemini', usage: 4, color: '' }); // already accounts for the boundary sample
+                    }
+                    buckets.unshift({ startTime: start, endTime: end, items });
+                }
+                return buckets;
+            };
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [{
+                    modelId: 'MODEL_PLACEHOLDER_M47',
+                    label: 'Gemini 3 Flash',
+                    remainingPercentage: 95,
+                    isExhausted: false,
+                    resetTime: new Date(now + 4.8 * 60 * 60 * 1000),
+                    timeUntilReset: '4h 48m'
+                }]
+            });
+
+            await vm.refreshQuota();
+            const rate = vm.getState().quota.chart.prediction!.usageRate;
+            // Post-reset total is 1pp + 4pp = 5pp over 10m = 30pp/h (not 1 + 4 + 4 = 9pp = 54pp/h)
+            assert.ok(Math.abs(rate - 30) < 0.5, `Expected ~30pp/h without boundary double-count, got ${rate}`);
+        });
+    });
+
+    test('cache.hideEmptyFolders filters 0-byte tasks and code contexts in refreshCache and restoreFromCache', async () => {
+        const tasks = [
+            { id: 't-empty', label: 'Empty Task', path: '/brain/t-empty', size: 0, createdAt: 100 },
+            { id: 't-full', label: 'Full Task', path: '/brain/t-full', size: 512, createdAt: 200 },
+        ];
+        const contexts = [
+            { id: 'c-empty', name: 'Empty Ctx', size: 0, lastModified: 100 },
+            { id: 'c-full', name: 'Full Ctx', size: 256, lastModified: 200 },
+        ];
+        mockCache.getCacheInfo = async () => ({
+            totalSize: 768,
+            brainSize: 512,
+            conversationsSize: 256,
+            brainTasks: tasks,
+            codeContexts: contexts,
+        });
+        mockStorage.getLastTreeState = () => ({
+            brainTasks: tasks.map(t => ({ id: t.id, title: t.label, size: String(t.size), lastModified: t.createdAt })),
+            codeContexts: contexts.map(c => ({ ...c, size: String(c.size) })),
+            brainExpanded: true,
+            contextsExpanded: true,
+        });
+
+        configReader.set('cache.hideEmptyFolders', true);
+        await vm.refreshCache();
+        assert.deepStrictEqual(vm.getState().tree.tasks.folders.map(f => f.id), ['t-full']);
+        assert.deepStrictEqual(vm.getState().tree.contexts.folders.map(f => f.id), ['c-full']);
+
+        const vmRestored = new AppViewModel(mockQuota, mockCache, mockStorage, configManager, strategyManager, defaultMockAutomationService, defaultMockContextService);
+        try {
+            vmRestored.restoreFromCache();
+            assert.deepStrictEqual(vmRestored.getState().tree.tasks.folders.map(f => f.id), ['t-full']);
+            assert.deepStrictEqual(vmRestored.getState().tree.contexts.folders.map(f => f.id), ['c-full']);
+        } finally {
+            vmRestored.dispose();
+        }
+    });
+
+    test('low-quota and weekly notifications also trigger for inactive pools', async () => {
+        const warnStub = sinon.stub(vscode.window, 'showWarningMessage').resolves(undefined);
+        const now = Date.now();
+        try {
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [
+                    // Gemini drops 5pp so it is selected as activeGroup, well above warning threshold
+                    { modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 95, isExhausted: false, resetTime: new Date(now + 3600_000), timeUntilReset: '1h' },
+                    // Inactive non-google pool is critically low
+                    { modelId: 'MODEL_PLACEHOLDER_M35', label: 'Claude Sonnet 4.6 (Thinking)', remainingPercentage: 10, isExhausted: false, resetTime: new Date(now + 3600_000), timeUntilReset: '1h' },
+                ],
+                weeklyLimits: [
+                    { bucketId: 'gemini-weekly', remainingFraction: 0.9, remainingPercentage: 90, resetDate: now + 86400_000 },
+                    { bucketId: 'claude-weekly', remainingFraction: 0, remainingPercentage: 0, resetDate: now + 86400_000 },
+                ],
+            });
+            await vm.refreshQuota();
+            assert.strictEqual(vm.getState().quota.activeGroupId, 'gemini');
+            assert.ok(warnStub.callCount >= 1, 'Inactive pool low quota / weekly exhaustion must still warn');
+        } finally {
+            warnStub.restore();
+        }
+    });
+
+    test('idle drain skips alert when another IDE window recorded recent editor activity', async () => {
+        const warnStub = sinon.stub(vscode.window, 'showWarningMessage').resolves(undefined);
+        const clock = sinon.useFakeTimers({ now: 10_000_000, toFake: ['Date'] });
+        let lastExternalActivity = 10_000_000;
+        const multiWinStorage: IStorageService = {
+            ...mockStorage,
+            getLastEditorActivityTime: () => lastExternalActivity,
+            setLastEditorActivityTime: async (ts: number) => { lastExternalActivity = ts; },
+        };
+        const bgVm = new AppViewModel(mockQuota, mockCache, multiWinStorage, configManager, strategyManager, defaultMockAutomationService, defaultMockContextService);
+        const origFocus = vscode.window.state.focused;
+        try {
+            (vscode.window.state as { focused: boolean }).focused = false;
+            (bgVm as unknown as { _idleSinceTs: number | null; _lastActivityTs: number })._idleSinceTs = 10_000_000;
+            (bgVm as unknown as { _idleSinceTs: number | null; _lastActivityTs: number })._lastActivityTs = 10_000_000;
+
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [{ modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 100, isExhausted: false, resetTime: new Date(Date.now() + 3600_000), timeUntilReset: '1h' }],
+            });
+            await bgVm.refreshQuota();
+
+            // Advance 12 minutes; another window had editor activity 2 minutes ago
+            clock.setSystemTime(10_000_000 + 12 * 60_000);
+            lastExternalActivity = Date.now() - 2 * 60_000;
+
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [{ modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 90, isExhausted: false, resetTime: new Date(Date.now() + 3600_000), timeUntilReset: '1h' }],
+            });
+            await bgVm.refreshQuota();
+
+            assert.strictEqual(warnStub.callCount, 0, 'Recent activity in another window must suppress background idle-drain warning');
+        } finally {
+            (vscode.window.state as { focused: boolean }).focused = origFocus;
+            bgVm.dispose();
+            clock.restore();
+            warnStub.restore();
+        }
+    });
+
+    test('refreshQuota clears failureReason and config change routes through registered quota refresh handler', async () => {
+        vm.setConnectionStatus('failed', 'no_process');
+        let handlerCalls = 0;
+        vm.setQuotaRefreshHandler(async () => {
+            handlerCalls++;
+            return true;
+        });
+
+        await vm.onConfigurationChanged();
+        assert.strictEqual(handlerCalls, 1, 'onConfigurationChanged with no snapshot should route through quotaRefreshHandler');
+
+        mockQuota.fetchQuota = async () => ({
+            timestamp: new Date(),
+            models: [{ modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 90, isExhausted: false, resetTime: new Date(Date.now() + 3600_000), timeUntilReset: '1h' }],
+        });
+        assert.strictEqual(await vm.refreshQuota(), true);
+        assert.strictEqual(vm.getState().connectionStatus, 'connected');
+        assert.strictEqual(vm.getState().failureReason, null);
     });
 });

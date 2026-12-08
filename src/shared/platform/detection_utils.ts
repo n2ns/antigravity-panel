@@ -369,7 +369,7 @@ export async function verifyServerGateway(
  */
 export function getPortListCommand(pid: number, platform: string, unixAvailableCmd?: string): string {
     if (platform === "win32") {
-        return `chcp 65001 >nul && netstat -ano | findstr "LISTENING" | findstr /R /C:" ${pid}$"`;
+        return `chcp 65001 >nul && netstat -ano | findstr /R /C:" ${pid}$"`;
     }
 
     // Unix/Linux fallback chain logic

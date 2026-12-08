@@ -307,6 +307,31 @@ suite("AmbientDiscovery Test Suite", () => {
       verifyStub.restore();
     }
   });
+
+  test("parses localized Windows netstat listening rows, IPv4-mapped IPv6, and %lo interface scopes", () => {
+    const winLocalized = [
+      "  TCP    127.0.0.1:45017        0.0.0.0:0              侦听           1529",
+      "  TCP    [::ffff:127.0.0.1]:45018 [::]:0               ABHÖREN        1529",
+      "  TCP    127.0.0.1:45019        127.0.0.1:50000        ESTABLISHED    1529",
+    ].join("\r\n");
+    assert.deepStrictEqual(
+      parseAmbientListeningPorts(winLocalized, "win32", 1529),
+      [45017, 45018],
+    );
+
+    const linuxScoped = [
+      'LISTEN 0 128 127.0.0.1%lo:46100 0.0.0.0:* users:(("agy",pid=1529,fd=8))',
+      'LISTEN 0 128 [::ffff:127.0.0.1]:46101 *:* users:(("agy",pid=1529,fd=9))',
+    ].join("\n");
+    assert.deepStrictEqual(
+      parseAmbientListeningPorts(linuxScoped, "linux", 1529),
+      [46100, 46101],
+    );
+
+    const winCmd = detection.getPortListCommand(1529, "win32");
+    assert.ok(!winCmd.includes('findstr "LISTENING"'));
+    assert.ok(!winCmd.includes(' -p tcp'), 'Windows netstat must omit -p tcp so IPv6 loopback ports are also listed');
+  });
 });
 
 suite("AmbientDiscovery WSL host IP", () => {

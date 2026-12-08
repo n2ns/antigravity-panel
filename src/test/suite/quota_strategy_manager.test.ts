@@ -361,4 +361,17 @@ suite('QuotaStrategyManager Test Suite', () => {
         assert.strictEqual(byLabelOnly.id, 'gemini-neon');
         assert.strictEqual(byLabelOnly.quotaPoolId, 'gemini');
     });
+
+    test('should route unbracketed Argon variants and 4.5 Neon/Carbon labels away from generic fallback', () => {
+        for (const id of ['orchestrator-argon-v2', 'argon-high']) {
+            const group = manager.getGroupForModel(id);
+            assert.strictEqual(group.id, 'gemini-argon', `${id} must match gemini-argon`);
+            assert.strictEqual(group.quotaPoolId, 'gemini', `${id} must belong to gemini pool`);
+        }
+
+        const neon45 = manager.getGroupForModel('MODEL_PLACEHOLDER_M999', 'Gemini 4.5 Neon');
+        assert.strictEqual(neon45.id, 'gemini-neon');
+        const carbon45 = manager.getGroupForModel('MODEL_PLACEHOLDER_M999', 'Gemini 4.5 Carbon');
+        assert.strictEqual(carbon45.id, 'gemini-carbon');
+    });
 });

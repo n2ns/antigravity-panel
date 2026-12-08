@@ -102,15 +102,16 @@ export class QuotaStrategyManager {
     const lowerId = modelId.toLowerCase();
     const lowerLabel = modelLabel?.toLowerCase() || '';
 
-    type PrefixMatch = { group: GroupDefinition; prefixLen: number };
+    type PrefixMatch = { group: GroupDefinition; prefixLen: number; isGenericFallback: boolean };
     const matches: PrefixMatch[] = [];
 
     for (const group of this.groups) {
       if (!group.prefixes) continue;
       for (const prefix of group.prefixes) {
         const p = prefix.toLowerCase();
+        const isGenericFallback = group.id === 'gemini-pro' && p === 'gemini';
         // The broad "gemini" prefix must not classify Gemini Flash (IDs and labels like "Gemini 3 Flash").
-        if (group.id === 'gemini-pro' && p === 'gemini') {
+        if (isGenericFallback) {
           if (lowerId.includes('flash') || lowerLabel.includes('flash')) {
             continue;
           }
@@ -118,13 +119,16 @@ export class QuotaStrategyManager {
         const inId = lowerId.includes(p);
         const inLabel = modelLabel !== undefined && lowerLabel.includes(p);
         if (inId || inLabel) {
-          matches.push({ group, prefixLen: p.length });
+          matches.push({ group, prefixLen: p.length, isGenericFallback });
         }
       }
     }
 
     if (matches.length > 0) {
       matches.sort((a, b) => {
+        if (a.isGenericFallback !== b.isGenericFallback) {
+          return Number(a.isGenericFallback) - Number(b.isGenericFallback);
+        }
         if (b.prefixLen !== a.prefixLen) return b.prefixLen - a.prefixLen;
         return this.groups.indexOf(a.group) - this.groups.indexOf(b.group);
       });

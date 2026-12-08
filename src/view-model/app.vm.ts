@@ -53,6 +53,8 @@ export class AppViewModel implements vscode.Disposable {
 
     // Abnormal drain detection state
     private _lastActivityTs = Date.now();
+    private _lastPersistedActivityTs = 0;
+    private _quotaRefreshHandler: (() => Promise<boolean>) | null = null;
     /** When the window last lost focus (null while focused) */
     private _idleSinceTs: number | null = null;
     /** Timestamp of the previous live quota sample */
@@ -129,10 +131,15 @@ export class AppViewModel implements vscode.Disposable {
     }
 
     private recordUserActivity(): void {
-        this._lastActivityTs = Date.now();
+        const now = Date.now();
+        this._lastActivityTs = now;
         // Activity restarts the idle window; it stays open only while unfocused
-        this._idleSinceTs = vscode.window.state.focused ? null : this._lastActivityTs;
+        this._idleSinceTs = vscode.window.state.focused ? null : now;
         this._idleDrainAccum.clear();
+        if (now - this._lastPersistedActivityTs >= 30_000) {
+            this._lastPersistedActivityTs = now;
+            void this.storageService.setLastEditorActivityTime?.(now)?.catch(() => { /* ignore */ });
+        }
     }
 
     private createEmptyState(): AppState {
@@ -176,6 +183,10 @@ export class AppViewModel implements vscode.Disposable {
         };
     }
 
+    setQuotaRefreshHandler(handler: () => Promise<boolean>): void {
+        this._quotaRefreshHandler = handler;
+    }
+
     /**
      * Fetch and apply quota.
      * @returns true when the server returned data (even if a newer refresh superseded it)
@@ -189,6 +200,7 @@ export class AppViewModel implements vscode.Disposable {
 
         if (await this.enqueueQuotaUpdate(quota, quotaRefreshVersion)) {
             this._state.connectionStatus = 'connected';
+            this._state.failureReason = null;
             this._onQuotaChange.fire(this._state.quota);
             this._onStateChange.fire(this._state);
         }
@@ -603,7 +615,7 @@ export class AppViewModel implements vscode.Disposable {
             }
         } else {
             // No data implies we might need to fetch
-            await this.refreshQuota();
+            await (this._quotaRefreshHandler ? this._quotaRefreshHandler() : this.refreshQuota());
         }
 
         // Rescan the cache only when a cache setting changed
@@ -756,8 +768,10 @@ export class AppViewModel implements vscode.Disposable {
             if (!this.isCurrentQuotaRefresh(refreshVersion)) return false;
         }
 
-        // Trigger notifications for the active group
-        this.checkQuotaNotifications(activeGroup);
+        // Trigger notifications for all groups (including inactive pools and their weekly limits)
+        for (const group of newGroups) {
+            this.checkQuotaNotifications(group);
+        }
         return true;
     }
 
@@ -845,10 +859,14 @@ export class AppViewModel implements vscode.Disposable {
         // Count the drop only when the whole interval since the previous sample was idle
         const now = Date.now();
         const idleSince = this._idleSinceTs;
+        const effectiveLastActivity = Math.max(
+            this._lastActivityTs,
+            this.storageService.getLastEditorActivityTime?.() ?? 0
+        );
         const idle = !vscode.window.state.focused
             && idleSince !== null
             && now - idleSince >= IDLE_MS
-            && now - this._lastActivityTs >= IDLE_MS
+            && now - effectiveLastActivity >= IDLE_MS
             && this._prevSampleTs >= idleSince;
         if (!idle) {
             this._idleDrainAccum.delete(group.id);
@@ -941,7 +959,8 @@ export class AppViewModel implements vscode.Disposable {
                 this.armResetRefreshTimer();
                 return;
             }
-            this.refreshQuota().catch(e => errorLog("Quota refresh after reset failed", e));
+            (this._quotaRefreshHandler ? this._quotaRefreshHandler() : this.refreshQuota())
+                .catch(e => errorLog("Quota refresh after reset failed", e));
         }, delay);
         // Never keep the process alive just for this convenience refresh
         this._resetRefreshTimer.unref?.();
@@ -1214,10 +1233,11 @@ export class AppViewModel implements vscode.Disposable {
         const maxChartBuckets = 24;
         const bucketMinutes = Math.max(pollingMinutes, Math.ceil(displayMinutes / maxChartBuckets));
 
+        const maxSampleGapMs = Math.max(10 * 60_000, config["dashboard.refreshRate"] * 3_000);
         const rawBuckets = this.storageService.calculateUsageBuckets(
             displayMinutes,
             bucketMinutes,
-            Math.max(10 * 60_000, config["dashboard.refreshRate"] * 3_000)
+            maxSampleGapMs
         );
 
         const groupColors: Record<string, string> = {};
@@ -1247,7 +1267,7 @@ export class AppViewModel implements vscode.Disposable {
             };
         });
 
-        const prediction = this.calculatePrediction(filteredBuckets, activeGroupId, currentRemaining, config, bucketMinutes);
+        const prediction = this.calculatePrediction(filteredBuckets, activeGroupId, currentRemaining, config, bucketMinutes, maxSampleGapMs);
 
         return {
             buckets: filteredBuckets.map(({ endTime, items }) => ({ endTime, items })),
@@ -1283,19 +1303,51 @@ export class AppViewModel implements vscode.Disposable {
         activeGroupId: string,
         currentRemaining: number,
         config: TfaConfig,
-        bucketMinutes: number
+        bucketMinutes: number,
+        maxSampleGapMs: number
     ): UsageChartData['prediction'] {
-        // Rate restarts at the latest reset: skip buckets that ended before it
+        // Rate restarts at the latest reset: skip buckets that ended before it,
+        // and count only post-reset deltas inside a bucket straddling latestReset.
         const latestReset = this.storageService.getLatestResetTime(activeGroupId);
+        const historyDisplayMinutes = config["dashboard.historyRange"];
         let totalUsage = 0;
-        for (const bucket of buckets) {
+        for (let i = 0; i < buckets.length; i++) {
+            const bucket = buckets[i];
+            const isLastBucket = i === buckets.length - 1;
             if (latestReset !== null && bucket.endTime <= latestReset) continue;
+            if (latestReset !== null && bucket.startTime < latestReset && bucket.endTime > latestReset) {
+                const baselineMinutes = Math.max(bucketMinutes, Math.ceil(maxSampleGapMs / 60_000));
+                const postResetPoints = this.storageService
+                    .getRecentHistory(historyDisplayMinutes + baselineMinutes)
+                    .filter(p => p.timestamp >= latestReset
+                        && (isLastBucket ? p.timestamp <= bucket.endTime : p.timestamp < bucket.endTime));
+                for (let j = 1; j < postResetPoints.length; j++) {
+                    const prev = postResetPoints[j - 1];
+                    const curr = postResetPoints[j];
+                    if (curr.timestamp - prev.timestamp > maxSampleGapMs) continue;
+                    let stepUsed = 0;
+                    let resetTriggered = false;
+                    for (const key of Object.keys(curr.usage)) {
+                        if (this.strategyManager.getPoolIdForHistoryKey(key) !== activeGroupId) continue;
+                        if (curr.resets?.includes(key)) {
+                            resetTriggered = true;
+                            break;
+                        }
+                        const startVal = prev.usage[key];
+                        const endVal = curr.usage[key];
+                        if (startVal !== undefined && endVal !== undefined) {
+                            stepUsed = Math.max(stepUsed, startVal - endVal);
+                        }
+                    }
+                    if (!resetTriggered) totalUsage += stepUsed;
+                }
+                continue;
+            }
             for (const item of bucket.items) {
                 if (item.groupId === activeGroupId) totalUsage += item.usage;
             }
         }
         // Divide by the time the counted buckets cover: the history window, cut at the latest reset
-        const historyDisplayMinutes = config["dashboard.historyRange"];
         const now = Date.now();
         const windowStart = now - historyDisplayMinutes * 60_000;
         const rateStart = latestReset !== null ? Math.max(windowStart, latestReset) : windowStart;
@@ -1432,7 +1484,9 @@ export class AppViewModel implements vscode.Disposable {
     }
 
     private async updateContextTreeState(contexts: CodeContext[]): Promise<void> {
-        this._state.tree.contexts.folders = await Promise.all((contexts || []).map(async ctx => {
+        const hideEmpty = this.configManager.getConfig()["cache.hideEmptyFolders"];
+        const visibleContexts = (contexts || []).filter(ctx => !hideEmpty || ctx.size > 0);
+        this._state.tree.contexts.folders = await Promise.all(visibleContexts.map(async ctx => {
             const expanded = this._expandedContexts.has(ctx.id);
             return {
                 id: ctx.id,
@@ -1447,7 +1501,9 @@ export class AppViewModel implements vscode.Disposable {
     }
 
     private async updateTreeState(tasks: BrainTask[]): Promise<void> {
-        this._state.tree.tasks.folders = await Promise.all(tasks.map(async task => {
+        const hideEmpty = this.configManager.getConfig()["cache.hideEmptyFolders"];
+        const visibleTasks = tasks.filter(task => !hideEmpty || task.size > 0);
+        this._state.tree.tasks.folders = await Promise.all(visibleTasks.map(async task => {
             const expanded = this._expandedTasks.has(task.id);
             return {
                 id: task.id,
@@ -1658,28 +1714,39 @@ export class AppViewModel implements vscode.Disposable {
         }
 
         if (cachedTree) {
+            const hideEmpty = this.configManager.getConfig()["cache.hideEmptyFolders"];
             this._state.tree.tasks.expanded = cachedTree.brainExpanded ?? false;
             this._state.tree.contexts.expanded = cachedTree.contextsExpanded ?? false;
 
-            this._state.tree.tasks.folders = (cachedTree.brainTasks || []).map(t => ({
-                id: t.id,
-                label: t.title,
-                size: formatBytes(typeof t.size === 'string' ? parseInt(t.size) : t.size),
-                sizeBytes: typeof t.size === 'string' ? parseInt(t.size) : t.size,
-                lastModified: t.lastModified,
-                expanded: false,
-                files: []
-            }));
+            this._state.tree.tasks.folders = (cachedTree.brainTasks || [])
+                .map(t => {
+                    const sizeBytes = typeof t.size === 'string' ? parseInt(t.size) : t.size;
+                    return {
+                        id: t.id,
+                        label: t.title,
+                        size: formatBytes(sizeBytes),
+                        sizeBytes,
+                        lastModified: t.lastModified,
+                        expanded: false,
+                        files: []
+                    };
+                })
+                .filter(f => !hideEmpty || f.sizeBytes > 0);
 
-            this._state.tree.contexts.folders = (cachedTree.codeContexts || []).map(c => ({
-                id: c.id,
-                label: c.name,
-                size: formatBytes(typeof c.size === 'string' ? parseInt(c.size) : c.size),
-                sizeBytes: typeof c.size === 'string' ? parseInt(c.size) : c.size,
-                lastModified: c.lastModified,
-                expanded: false,
-                files: []
-            }));
+            this._state.tree.contexts.folders = (cachedTree.codeContexts || [])
+                .map(c => {
+                    const sizeBytes = typeof c.size === 'string' ? parseInt(c.size) : c.size;
+                    return {
+                        id: c.id,
+                        label: c.name,
+                        size: formatBytes(sizeBytes),
+                        sizeBytes,
+                        lastModified: c.lastModified,
+                        expanded: false,
+                        files: []
+                    };
+                })
+                .filter(f => !hideEmpty || f.sizeBytes > 0);
         }
 
         // Restore cache metadata
