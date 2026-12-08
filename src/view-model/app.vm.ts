@@ -564,9 +564,10 @@ export class AppViewModel implements vscode.Disposable {
         const pools = this.strategyManager.getQuotaPools();
         const observedRemaining = new Map<string, number>();
         for (const group of newGroups) {
+            if (group.fiveHourDisabled) continue;
             const pool = pools.find(p => p.id === group.id);
             const fiveHour = pool ? this.getFiveHourForPool(snapshot, pool) : undefined;
-            if (fiveHour) {
+            if (fiveHour && !fiveHour.disabled) {
                 observedRemaining.set(group.id, fiveHour.rawRemaining);
             } else {
                 const model = this.getMinModelForPool(snapshot, group.id);
@@ -581,7 +582,7 @@ export class AppViewModel implements vscode.Disposable {
         const RESET_THRESHOLD_PP = 0.1;
         const resetGroups: string[] = [];
         for (const group of newGroups) {
-            if (!group.hasData) continue;
+            if (!group.hasData || group.fiveHourDisabled) continue;
             const currentObserved = observedRemaining.get(group.id) ?? group.remaining;
             const prev = this._prevGroupRemaining.get(group.id);
             if (prev !== undefined) {
@@ -607,7 +608,9 @@ export class AppViewModel implements vscode.Disposable {
 
         const quotaRecord: Record<string, number> = {};
         for (const group of newGroups) {
-            if (group.hasData) quotaRecord[group.id] = observedRemaining.get(group.id) ?? group.remaining;
+            if (group.hasData && !group.fiveHourDisabled) {
+                quotaRecord[group.id] = observedRemaining.get(group.id) ?? group.remaining;
+            }
         }
         await this.storageService.recordQuotaPoint(quotaRecord, resetGroups);
         if (!this.isCurrentQuotaRefresh(refreshVersion)) return false;
@@ -735,7 +738,9 @@ export class AppViewModel implements vscode.Disposable {
         const pool = this.strategyManager.getQuotaPools().find(p => p.id === group.id);
         const fiveHour = stored && pool ? this.getFiveHourForPool(stored, pool) : undefined;
         if (fiveHour) {
-            const resetMs = fiveHour.resetDate;
+            const resetMs = fiveHour.disabled
+                ? this.getWeeklyForPool(stored!, pool!)?.resetDate
+                : fiveHour.resetDate;
             if (resetMs !== undefined && resetMs > lastTimestamp && resetMs <= Date.now()) return;
         } else if (stored?.models) {
             const model = this.getMinModelForPool(stored, group.id);
@@ -867,7 +872,7 @@ export class AppViewModel implements vscode.Disposable {
      */
     private checkQuotaNotifications(group?: QuotaGroupState): void {
         if (!group) return;
-        if (group.hasData) this.notifyLowQuota(group, group.id, group.remaining, false);
+        if (group.hasData && !group.fiveHourDisabled) this.notifyLowQuota(group, group.id, group.remaining, false);
         if (group.weekly) this.notifyLowQuota(group, `${group.id}:weekly`, group.weekly.remaining, true);
     }
 
@@ -961,17 +966,19 @@ export class AppViewModel implements vscode.Disposable {
     }
 
     /** Official 5-hour limit of a pool; reset times are recomputed so a cached snapshot is not stale */
-    private getFiveHourForPool(snapshot: QuotaSnapshot, pool: QuotaPoolDefinition): { remaining: number; rawRemaining: number; resetTime: string; resetDate?: number } | undefined {
+    private getFiveHourForPool(snapshot: QuotaSnapshot, pool: QuotaPoolDefinition): { remaining: number; rawRemaining: number; resetTime: string; resetDate?: number; disabled?: boolean } | undefined {
         if (!pool.fiveHourBucketId) return undefined;
         const limit = snapshot.fiveHourLimits?.find(l => l.bucketId === pool.fiveHourBucketId);
         if (!limit) return undefined;
 
+        const disabledFlag = limit.disabled ? { disabled: true } : {};
         const timestamp = limit.resetTime === undefined ? NaN : new Date(limit.resetTime).getTime();
         if (!Number.isFinite(timestamp)) {
             return {
                 remaining: limit.remainingPercentage,
                 rawRemaining: limit.remainingPercentage,
-                resetTime: 'N/A'
+                resetTime: 'N/A',
+                ...disabledFlag
             };
         }
         const resetTime = formatTimeUntilReset(timestamp - Date.now());
@@ -979,7 +986,8 @@ export class AppViewModel implements vscode.Disposable {
             remaining: resetTime === 'Ready' ? 100 : limit.remainingPercentage,
             rawRemaining: limit.remainingPercentage,
             resetTime,
-            resetDate: timestamp
+            resetDate: timestamp,
+            ...disabledFlag
         };
     }
 
@@ -1011,7 +1019,21 @@ export class AppViewModel implements vscode.Disposable {
             const minModel = this.getMinModelForPool(snapshot, pool.id);
             const weekly = this.getWeeklyForPool(snapshot, pool);
 
-            if (fiveHour) {
+            if (fiveHour?.disabled && weekly) {
+                return {
+                    id: pool.id,
+                    label: pool.label,
+                    remaining: weekly.remaining,
+                    resetTime: weekly.resetTime,
+                    resetDate: weekly.resetDate,
+                    themeColor: pool.themeColor,
+                    hasData: true,
+                    fiveHourDisabled: true,
+                    weekly
+                };
+            }
+
+            if (fiveHour && !fiveHour.disabled) {
                 return {
                     id: pool.id,
                     label: pool.label,
@@ -1063,6 +1085,14 @@ export class AppViewModel implements vscode.Disposable {
         const pool = this.strategyManager.getQuotaPools().find(p => p.id === groupId);
         if (pool) {
             const fiveHour = this.getFiveHourForPool(this._lastSnapshot, pool);
+            if (fiveHour?.disabled) {
+                const weekly = this.getWeeklyForPool(this._lastSnapshot, pool);
+                if (weekly?.resetDate !== undefined) {
+                    const ms = weekly.resetDate - Date.now();
+                    if (!isNaN(ms) && ms > 0) return ms / 3_600_000;
+                }
+                return null;
+            }
             if (fiveHour?.resetDate !== undefined) {
                 const ms = fiveHour.resetDate - Date.now();
                 if (!isNaN(ms) && ms > 0) return ms / 3_600_000;
@@ -1228,8 +1258,31 @@ export class AppViewModel implements vscode.Disposable {
                 return orderA - orderB;
             });
 
+            const exhaustedWeeklyByPool = new Map<string, QuotaWeeklyState>();
+            for (const pool of this.strategyManager.getQuotaPools()) {
+                const fiveHour = this.getFiveHourForPool(this._lastSnapshot, pool);
+                if (fiveHour?.disabled) {
+                    const weekly = this.getWeeklyForPool(this._lastSnapshot, pool);
+                    if (weekly && weekly.remaining <= 0) {
+                        exhaustedWeeklyByPool.set(pool.id, weekly);
+                    }
+                }
+            }
+
             return sortedModels.map(m => {
                 const group = this.strategyManager.getGroupForModel(m.modelId, m.label);
+                const exhaustedWeekly = exhaustedWeeklyByPool.get(group.quotaPoolId);
+
+                if (exhaustedWeekly) {
+                    return {
+                        label: this.strategyManager.getModelDisplayName(m.modelId, m.label) || m.label || m.modelId,
+                        remaining: 0,
+                        resetTime: exhaustedWeekly.resetTime,
+                        resetDate: exhaustedWeekly.resetDate,
+                        hasData: true,
+                        themeColor: group.themeColor
+                    };
+                }
 
                 // UI Sync: Force 100% if "Ready"
                 const remaining = m.timeUntilReset === 'Ready' ? 100 : m.remainingPercentage;

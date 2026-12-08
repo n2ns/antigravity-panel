@@ -458,6 +458,22 @@ suite('QuotaService Test Suite', () => {
             assert.deepStrictEqual(snapshot!.weeklyLimits, []);
         });
 
+        test('should preserve disabled flag on summary buckets while leaving active buckets unset', async () => {
+            service.mockResponse = validResponse;
+            service.summaryResponse = summary([
+                { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0, resetTime: '2026-12-08T10:26:23Z' },
+                { bucketId: '3p-5h', window: '5h', remainingFraction: 1, disabled: true }
+            ]);
+
+            const snapshot = await service.fetchQuota();
+
+            assert.strictEqual(snapshot!.weeklyLimits![0].disabled, undefined);
+            assert.strictEqual(snapshot!.weeklyLimits![0].remainingPercentage, 0);
+            assert.strictEqual(snapshot!.fiveHourLimits![0].bucketId, '3p-5h');
+            assert.strictEqual(snapshot!.fiveHourLimits![0].disabled, true);
+            assert.strictEqual(snapshot!.fiveHourLimits![0].remainingPercentage, 100);
+        });
+
         test('should keep the quota snapshot when the summary RPC is missing or fails', async () => {
             for (const reply of [{ statusCode: 404, data: null }, { statusCode: 200, data: {} }, new Error('ECONNRESET')]) {
                 service.mockResponse = validResponse;

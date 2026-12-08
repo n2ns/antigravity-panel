@@ -169,13 +169,18 @@ This type keeps its historical name, but each entry now represents the state of 
 | `themeColor` | string | Quota pool color |
 | `resetDate` | number | Optional absolute reset timestamp in epoch milliseconds; absent when unknown or the server value was invalid |
 | `hasData` | boolean | Whether the pool contains any model data |
+| `fiveHourDisabled` | boolean | Optional flag set when the server marks the pool's 5-hour bucket `disabled: true` (e.g. weekly limit reached) |
 | `weekly` | `QuotaWeeklyState` | Optional official weekly limit `{ remaining, resetTime, resetDate? }`; present whenever the pool's weekly bucket is, even without model rows |
 
 ### 4.2 Aggregation rules
 
 For each configured quota pool:
 
-- When an official 5-hour summary bucket (`fiveHourBucketId`) is available in `fiveHourLimits`:
+- When the server marks a pool's 5-hour summary bucket `disabled: true` (for example after the pool hits its weekly cap, while the server still sends `remainingFraction: 1` on the inactive 5-hour bucket) and a weekly bucket is present:
+  - `remaining`, `resetTime`, and `resetDate` fall back to the `weekly` limit and countdown, `fiveHourDisabled` is set to `true`, and `hasData` is `true` (covering both pool gauges and the status bar).
+  - In `models` view, models belonging to that pool show `0%` and the weekly reset countdown while the weekly limit is `0%`.
+  - The disabled 5-hour sample is omitted from 5-hour quota history, reset notifications, and idle/5-hour drain tracking.
+- When an active official 5-hour summary bucket (`fiveHourBucketId`) is available in `fiveHourLimits` (`!disabled`):
   - `remaining`: the 5-hour bucket percentage (forced to 100% when countdown is `Ready`).
   - `resetTime`: the formatted time until the 5-hour reset.
   - `resetDate`: the 5-hour reset timestamp.

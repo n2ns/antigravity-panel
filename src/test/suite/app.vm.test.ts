@@ -1177,6 +1177,134 @@ suite('AppViewModel Test Suite', () => {
             assert.strictEqual(gemini?.weekly?.remaining, 25.1);
             assert.strictEqual(gemini?.weekly?.resetTime, '4d 3h');
         });
+
+        test('should fall back to weekly limit on gauges and status bar when 5-hour bucket is disabled', async () => {
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [
+                    {
+                        modelId: 'MODEL_PLACEHOLDER_M401',
+                        label: 'Claude Opus 5.5 (Medium)',
+                        remainingPercentage: 100,
+                        isExhausted: false,
+                        resetTime: inHours(5),
+                        timeUntilReset: '5h 0m'
+                    }
+                ],
+                fiveHourLimits: [
+                    { bucketId: '3p-5h', remainingPercentage: 100, disabled: true }
+                ],
+                weeklyLimits: [
+                    { bucketId: '3p-weekly', remainingPercentage: 0, resetTime: inHours(5) }
+                ]
+            });
+
+            (vscode.window as any).lastInfoMessage = undefined;
+            (vscode.window as any).lastWarningMessage = undefined;
+
+            await vm.refreshQuota();
+
+            const claude = vm.getState().quota.groups.find(g => g.id === 'non-google');
+            assert.strictEqual(claude?.hasData, true);
+            assert.strictEqual(claude?.fiveHourDisabled, true);
+            assert.strictEqual(claude?.remaining, 0);
+            assert.strictEqual(claude?.resetTime, '5h 0m');
+            assert.strictEqual(claude?.weekly?.remaining, 0);
+
+            const statusClaude = vm.getStatusBarData().allGroups.find(g => g.id === 'non-google');
+            assert.strictEqual(statusClaude?.percentage, 0);
+            assert.strictEqual(statusClaude?.resetTime, '5h 0m');
+            assert.strictEqual(statusClaude?.weekly?.percentage, 0);
+
+            (vscode.window as any).lastInfoMessage = undefined;
+            (vscode.window as any).lastWarningMessage = undefined;
+            (vm as unknown as { checkQuotaNotifications(group: unknown): void }).checkQuotaNotifications(claude!);
+            assert.match((vscode.window as any).lastWarningMessage || '', /^CRITICAL Weekly Quota:/);
+            assert.strictEqual((vscode.window as any).lastInfoMessage, undefined);
+        });
+
+        test('disabled 5-hour bucket does not pollute history or trigger a false reset notification', async () => {
+            const recorded: Array<Record<string, number>> = [];
+            mockStorage.recordQuotaPoint = async (usage) => {
+                recorded.push(usage);
+            };
+            let phase = 0;
+            mockQuota.fetchQuota = async () => {
+                if (phase === 0) {
+                    return {
+                        timestamp: new Date(),
+                        models: [geminiModel],
+                        fiveHourLimits: [{ bucketId: '3p-5h', remainingPercentage: 60, resetTime: inHours(4) }],
+                        weeklyLimits: [{ bucketId: '3p-weekly', remainingPercentage: 5, resetTime: inHours(10) }]
+                    };
+                }
+                if (phase === 1) {
+                    return {
+                        timestamp: new Date(),
+                        models: [geminiModel],
+                        fiveHourLimits: [{ bucketId: '3p-5h', remainingPercentage: 100, disabled: true }],
+                        weeklyLimits: [{ bucketId: '3p-weekly', remainingPercentage: 0, resetTime: inHours(5) }]
+                    };
+                }
+                return {
+                    timestamp: new Date(),
+                    models: [geminiModel],
+                    fiveHourLimits: [{ bucketId: '3p-5h', remainingPercentage: 100, resetTime: inHours(5) }],
+                    weeklyLimits: [{ bucketId: '3p-weekly', remainingPercentage: 100, resetTime: inHours(168) }]
+                };
+            };
+
+            await vm.refreshQuota();
+            assert.strictEqual(recorded[0]['non-google'], 60);
+
+            phase = 1;
+            (vscode.window as any).lastInfoMessage = undefined;
+            await vm.refreshQuota();
+            assert.strictEqual('non-google' in recorded[1], false);
+            assert.strictEqual((vscode.window as any).lastInfoMessage, undefined);
+
+            phase = 2;
+            (vscode.window as any).lastInfoMessage = undefined;
+            await vm.refreshQuota();
+            assert.strictEqual(recorded[2]['non-google'], 100);
+            assert.match((vscode.window as any).lastInfoMessage || '', /^Quota reset: .* is back to /);
+        });
+
+        test('models view reflects 0% and weekly reset when weekly limit is exhausted and 5-hour bucket is disabled', async () => {
+            configReader.set('dashboard.viewMode', 'models');
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [
+                    geminiModel,
+                    {
+                        modelId: 'MODEL_PLACEHOLDER_M401',
+                        label: 'Claude Opus 5.5 (Medium)',
+                        remainingPercentage: 100,
+                        isExhausted: false,
+                        resetTime: inHours(4),
+                        timeUntilReset: '4h'
+                    }
+                ],
+                fiveHourLimits: [
+                    { bucketId: 'gemini-5h', remainingPercentage: 80, resetTime: inHours(3) },
+                    { bucketId: '3p-5h', remainingPercentage: 100, disabled: true }
+                ],
+                weeklyLimits: [
+                    { bucketId: 'gemini-weekly', remainingPercentage: 50, resetTime: inHours(99) },
+                    { bucketId: '3p-weekly', remainingPercentage: 0, resetTime: inHours(5) }
+                ]
+            });
+
+            await vm.refreshQuota();
+
+            const items = vm.getState().quota.displayItems;
+            const geminiItem = items.find(item => item.label === 'Gemini 3.1 Pro (High)');
+            const claudeItem = items.find(item => item.label === 'Claude Opus 5.5 (Medium)');
+            assert.strictEqual(geminiItem?.remaining, 91);
+            assert.strictEqual(claudeItem?.remaining, 0);
+            assert.strictEqual(claudeItem?.resetTime, '5h 0m');
+            assert.strictEqual(claudeItem?.weekly, undefined);
+        });
     });
 
     test('output channel changes should not count as editor activity', () => {

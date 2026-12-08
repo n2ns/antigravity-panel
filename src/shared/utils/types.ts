@@ -37,6 +37,8 @@ export interface QuotaBucketInfo {
   remainingPercentage: number;
   /** Reset time; absent when the server value was missing or invalid */
   resetTime?: Date;
+  /** True when the server marks this bucket as inactive (e.g. 5h bucket after weekly limit is reached) */
+  disabled?: boolean;
 }
 
 /**

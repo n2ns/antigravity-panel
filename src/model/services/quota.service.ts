@@ -177,6 +177,7 @@ export class QuotaService implements IQuotaService {
                     // The server omits a zero fraction (protobuf omitempty)
                     remainingPercentage: this.clampUnitFraction(bucket.remainingFraction ?? 0) * 100,
                     resetTime: Number.isNaN(resetTime.getTime()) ? undefined : resetTime,
+                    ...(bucket.disabled ? { disabled: true } : {}),
                 });
             }
             return limits;
@@ -376,6 +377,7 @@ interface ServerQuotaSummaryResponse {
                 remainingFraction?: number;
                 remainingAmount?: unknown;
                 resetTime?: string;
+                disabled?: boolean;
             }[];
         }[];
     };

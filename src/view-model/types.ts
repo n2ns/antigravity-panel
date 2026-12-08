@@ -28,6 +28,8 @@ export interface QuotaGroupState {
     resetDate?: number;
     themeColor: string;
     hasData: boolean;
+    /** True when the 5-hour bucket is disabled by the server (e.g. weekly limit hit) and display falls back to weekly */
+    fiveHourDisabled?: boolean;
     /** Official weekly limit; absent when the server does not report one for this pool */
     weekly?: QuotaWeeklyState;
 }
