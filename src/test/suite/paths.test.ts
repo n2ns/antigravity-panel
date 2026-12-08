@@ -21,28 +21,28 @@ suite('Paths Utils Test Suite', () => {
     });
 
     test('getCacheBaseDir uses the IDE caches in Antigravity and the agy CLI caches elsewhere', () => {
-        assert.strictEqual(getCacheBaseDir('Antigravity IDE'), path.join(homeDir, '.gemini', 'antigravity-ide'));
-        assert.strictEqual(getCacheBaseDir('Antigravity'), path.join(homeDir, '.gemini', 'antigravity-ide'));
-        assert.strictEqual(getCacheBaseDir('Visual Studio Code'), path.join(homeDir, '.gemini', 'antigravity-cli'));
-        assert.strictEqual(getBrainDir(getCacheBaseDir('Visual Studio Code')), path.join(homeDir, '.gemini', 'antigravity-cli', 'brain'));
+        const root = path.join(path.sep, 'mock-home', '.gemini');
+        const deps = { rootDir: root, exists: () => false };
+        assert.strictEqual(getCacheBaseDir('Antigravity IDE', deps), path.join(root, 'antigravity'));
+        assert.strictEqual(getCacheBaseDir('Antigravity', deps), path.join(root, 'antigravity'));
+        assert.strictEqual(getCacheBaseDir('Visual Studio Code', deps), path.join(root, 'antigravity-cli'));
+        assert.strictEqual(getBrainDir(getCacheBaseDir('Visual Studio Code', deps)), path.join(root, 'antigravity-cli', 'brain'));
     });
 
-    test('getGeminiBaseDir should return ~/.gemini/antigravity-ide', () => {
-        const result = getGeminiBaseDir();
-        const expected = path.join(homeDir, '.gemini', 'antigravity-ide');
-        assert.strictEqual(result, expected);
+    test('getGeminiBaseDir should resolve modern ~/.gemini/antigravity when no legacy cache exists', () => {
+        const root = path.join(path.sep, 'mock-home', '.gemini');
+        const result = getGeminiBaseDir({ rootDir: root, exists: () => false });
+        assert.strictEqual(result, path.join(root, 'antigravity'));
     });
 
-    test('getBrainDir should return ~/.gemini/antigravity-ide/brain', () => {
-        const result = getBrainDir();
-        const expected = path.join(homeDir, '.gemini', 'antigravity-ide', 'brain');
-        assert.strictEqual(result, expected);
+    test('getBrainDir should return <baseDir>/brain', () => {
+        const base = getGeminiBaseDir();
+        assert.strictEqual(getBrainDir(), path.join(base, 'brain'));
     });
 
-    test('getConversationsDir should return ~/.gemini/antigravity-ide/conversations', () => {
-        const result = getConversationsDir();
-        const expected = path.join(homeDir, '.gemini', 'antigravity-ide', 'conversations');
-        assert.strictEqual(result, expected);
+    test('getConversationsDir should return <baseDir>/conversations', () => {
+        const base = getGeminiBaseDir();
+        assert.strictEqual(getConversationsDir(), path.join(base, 'conversations'));
     });
 
     test('getMcpConfigPath should return ~/.gemini/config/mcp_config.json', () => {
@@ -118,6 +118,38 @@ suite('Paths Utils Test Suite', () => {
         // Brain and conversations should be under base dir
         assert.ok(brainDir.startsWith(baseDir), 'Brain dir should be under base dir');
         assert.ok(conversationsDir.startsWith(baseDir), 'Conversations dir should be under base dir');
+    });
+
+    test('getGeminiBaseDir and getCacheBaseDir prefer antigravity (2.6+) and fall back to antigravity-ide', () => {
+        const root = path.join(path.sep, 'mock-home', '.gemini');
+        const modernBrain = path.join(root, 'antigravity', 'brain');
+        const legacyBrain = path.join(root, 'antigravity-ide', 'brain');
+        const legacyConvs = path.join(root, 'antigravity-ide', 'conversations');
+
+        // Antigravity 2.6+: antigravity/brain exists while antigravity-ide only has .ide_migration
+        assert.strictEqual(
+            getGeminiBaseDir({ rootDir: root, exists: (p) => p === modernBrain || p === path.join(root, 'antigravity-ide', '.ide_migration') }),
+            path.join(root, 'antigravity')
+        );
+        // Legacy IDE install: only antigravity-ide/{brain,conversations} exists
+        assert.strictEqual(
+            getGeminiBaseDir({ rootDir: root, exists: (p) => p === legacyBrain }),
+            path.join(root, 'antigravity-ide')
+        );
+        assert.strictEqual(
+            getGeminiBaseDir({ rootDir: root, exists: (p) => p === legacyConvs }),
+            path.join(root, 'antigravity-ide')
+        );
+        // Clean install: neither exists -> default to antigravity
+        assert.strictEqual(
+            getGeminiBaseDir({ rootDir: root, exists: () => false }),
+            path.join(root, 'antigravity')
+        );
+        // Non-Antigravity editor still uses antigravity-cli under rootDir
+        assert.strictEqual(
+            getCacheBaseDir('Visual Studio Code', { rootDir: root, exists: () => true }),
+            path.join(root, 'antigravity-cli')
+        );
     });
 });
 

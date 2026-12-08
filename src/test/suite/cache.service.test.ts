@@ -656,4 +656,69 @@ suite('CacheService Test Suite', () => {
             assert.strictEqual(info.conversationsSize, 5);
         });
     });
+
+    suite('SQLite WAL-safe deletion', () => {
+        let rmStub: sinon.SinonStub | undefined;
+        let readdirStub: sinon.SinonStub | undefined;
+
+        teardown(() => {
+            rmStub?.restore();
+            rmStub = undefined;
+            readdirStub?.restore();
+            readdirStub = undefined;
+        });
+
+        test('deleteContext keeps -wal/-shm if .db deletion fails (even when listed first) and surfaces the error', async () => {
+            await fs.promises.writeFile(path.join(contextsDir, 'ctx1.db'), 'db');
+            await fs.promises.writeFile(path.join(contextsDir, 'ctx1.db-wal'), 'wal');
+            await fs.promises.writeFile(path.join(contextsDir, 'ctx1.db-shm'), 'shm');
+
+            const realReaddir = fs.promises.readdir.bind(fs.promises);
+            readdirStub = sinon.stub(fs.promises, 'readdir').callsFake(((dir: fs.PathLike, options?: unknown) => {
+                if (path.resolve(String(dir)) === path.resolve(contextsDir) && options && typeof options === 'object') {
+                    return Promise.resolve([
+                        { name: 'ctx1.db-wal', isFile: () => true } as fs.Dirent,
+                        { name: 'ctx1.db-shm', isFile: () => true } as fs.Dirent,
+                        { name: 'ctx1.db', isFile: () => true } as fs.Dirent,
+                    ]);
+                }
+                return (realReaddir as (...args: unknown[]) => Promise<unknown>)(dir, options);
+            }) as typeof fs.promises.readdir);
+
+            const realRm = fs.promises.rm.bind(fs.promises);
+            rmStub = sinon.stub(fs.promises, 'rm').callsFake(((target: fs.PathLike, ...rest: unknown[]) => {
+                if (path.basename(String(target)) === 'ctx1.db') {
+                    const err: NodeJS.ErrnoException = new Error('EBUSY: resource busy');
+                    err.code = 'EBUSY';
+                    return Promise.reject(err);
+                }
+                return (realRm as (...args: unknown[]) => Promise<void>)(target, ...rest);
+            }) as typeof fs.promises.rm);
+
+            await assert.rejects(cacheService.deleteContext('ctx1'), /EBUSY/);
+            await assert.doesNotReject(fs.promises.access(path.join(contextsDir, 'ctx1.db')));
+            await assert.doesNotReject(fs.promises.access(path.join(contextsDir, 'ctx1.db-wal')));
+            await assert.doesNotReject(fs.promises.access(path.join(contextsDir, 'ctx1.db-shm')));
+        });
+
+        test('deleteFile blocks deleting -wal/-shm while companion .db exists and allows it after .db is gone', async () => {
+            const dbPath = path.join(conversationsDir, 'conv1.db');
+            const walPath = path.join(conversationsDir, 'conv1.db-wal');
+            const shmPath = path.join(conversationsDir, 'conv1.db-shm');
+            await fs.promises.writeFile(dbPath, 'db');
+            await fs.promises.writeFile(walPath, 'wal');
+            await fs.promises.writeFile(shmPath, 'shm');
+
+            await assert.rejects(cacheService.deleteFile(walPath), /companion \.db/i);
+            await assert.rejects(cacheService.deleteFile(shmPath), /companion \.db/i);
+            await assert.doesNotReject(fs.promises.access(walPath));
+            await assert.doesNotReject(fs.promises.access(shmPath));
+
+            await cacheService.deleteFile(dbPath);
+            await cacheService.deleteFile(walPath);
+            await cacheService.deleteFile(shmPath);
+            await assert.rejects(fs.promises.access(walPath));
+            await assert.rejects(fs.promises.access(shmPath));
+        });
+    });
 });

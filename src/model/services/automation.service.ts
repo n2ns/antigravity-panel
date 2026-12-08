@@ -376,7 +376,7 @@ export class AutomationService implements IAutomationService, vscode.Disposable 
                     return texts.some(text => DANGER_PATTERNS.some(re => re.test(text)));
                 };
 
-                const clickElement = (el) => {
+                const clickElement = (el, bubbleToParent = true) => {
                     try {
                         el.click();
                         const rect = el.getBoundingClientRect();
@@ -393,9 +393,13 @@ export class AutomationService implements IAutomationService, vscode.Disposable 
                         el.dispatchEvent(new MouseEvent('mouseup', opts));
                         el.dispatchEvent(new MouseEvent('click', opts));
                     } catch (e) { }
-                    // Bubble for React synthetic events
-                    let p = el.parentElement;
-                    if (p) { try { p.click(); } catch(e) {} }
+                    // Bubble for React synthetic events (never into a link or from expanders)
+                    if (bubbleToParent) {
+                        const p = el.parentElement;
+                        if (p && (!p.closest || !p.closest('a[href]'))) {
+                            try { p.click(); } catch (e) { }
+                        }
+                    }
                 };
 
                 // Persistent grants ('always allow', 'always run', 'allow this
@@ -498,7 +502,7 @@ export class AutomationService implements IAutomationService, vscode.Disposable 
                             const host = el.closest('button, [role="button"]');
                             if (host && host !== el) continue;
 
-                            const rawText = (el.innerText || el.textContent || '').trim().toLowerCase();
+                            const rawText = normalize(el.innerText || el.textContent);
                             if (!rawText) continue;
 
                             let isMatch = TARGET_TOKENS.includes(rawText);
@@ -528,41 +532,48 @@ export class AutomationService implements IAutomationService, vscode.Disposable 
                             const last = Number(el.dataset.aaTs || 0);
                             if (now - last < (isExpander ? EXPANDER_TTL_MS : CLICK_TTL_MS)) continue;
 
-                            if (!isExpander) {
-                                let interactive = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
-                                try {
-                                    const win = el.ownerDocument?.defaultView || window;
-                                    if (win.getComputedStyle(el).cursor === 'pointer') interactive = true;
-                                } catch (e) { }
-                                if (!interactive || el.closest('pre') || el.closest('code')) continue;
-                                if (containerIsDangerous(el, rawText, panel)) {
+                            // Both actions and expanders must be real interactive leaf controls outside links/code
+                            if (el.closest('pre') || el.closest('code') || el.closest('a[href]')) continue;
+                            let interactive = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
+                            try {
+                                const win = el.ownerDocument?.defaultView || window;
+                                if (win.getComputedStyle(el).cursor === 'pointer') interactive = true;
+                            } catch (e) { }
+                            if (!interactive) continue;
+
+                            if (isExpander) {
+                                if (rawText.length > 64) continue;
+                                if (el.querySelector('button, [role="button"], a[href]')) continue;
+                            }
+
+                            if (containerIsDangerous(el, rawText, panel)) {
+                                report('skipped', rawText, 'dangerous');
+                                continue;
+                            }
+
+                            if (!isExpander && terminalPrompt) {
+                                const promptText = normalize(terminalPrompt.innerText || terminalPrompt.textContent);
+                                if (DANGER_PATTERNS.some(re => re.test(promptText))) {
                                     report('skipped', rawText, 'dangerous');
                                     continue;
                                 }
-                                if (terminalPrompt) {
-                                    const promptText = normalize(terminalPrompt.innerText || terminalPrompt.textContent);
-                                    if (DANGER_PATTERNS.some(re => re.test(promptText))) {
+                                // Check the whole prompt card, and fail closed when
+                                // no command text is visible in it.
+                                try {
+                                    const card = findPromptCard(terminalPrompt, panel);
+                                    if (DANGER_PATTERNS.some(re => re.test(labelOf(card)))) {
                                         report('skipped', rawText, 'dangerous');
                                         continue;
                                     }
-                                    // Check the whole prompt card, and fail closed when
-                                    // no command text is visible in it.
-                                    try {
-                                        const card = findPromptCard(terminalPrompt, panel);
-                                        if (DANGER_PATTERNS.some(re => re.test(labelOf(card)))) {
-                                            report('skipped', rawText, 'dangerous');
-                                            continue;
-                                        }
-                                        if (!commandTextOf(card, terminalPrompt, el)) {
-                                            report('skipped', rawText, 'noCommandText');
-                                            continue;
-                                        }
-                                    } catch (e) { continue; }
-                                }
+                                    if (!commandTextOf(card, terminalPrompt, el)) {
+                                        report('skipped', rawText, 'noCommandText');
+                                        continue;
+                                    }
+                                } catch (e) { continue; }
                             }
 
                             el.dataset.aaTs = String(now);
-                            clickElement(el);
+                            clickElement(el, !isExpander);
                             if (!isExpander) report('accepted', rawText);
                         }
                     } catch (e) { }

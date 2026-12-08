@@ -162,7 +162,7 @@ export class ProcessFinder {
           // Final effort: Try AmbientDiscovery (standalone fallback) after all retries exhausted (Issue #55)
           warnLog("ProcessFinder: Retries exhausted. Attempting final deep rescue discovery...");
           const rescue = new AmbientDiscovery();
-          const fallbackResult = await rescue.executeDiscovery();
+          const fallbackResult = await rescue.executeDiscovery(getExpectedWorkspaceIds());
           if (fallbackResult) {
             infoLog("ProcessFinder: AmbientDiscovery successfully identified a background connection.");
             return fallbackResult;

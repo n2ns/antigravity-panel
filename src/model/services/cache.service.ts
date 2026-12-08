@@ -3,7 +3,7 @@
  * 
  * Implements ICacheService interface for dependency injection.
  * Responsible for scanning and cleaning the brain/ and conversations/ directories of
- * ~/.gemini/antigravity-ide (Antigravity IDE) or ~/.gemini/antigravity-cli (agy CLI, other editors).
+ * ~/.gemini/antigravity (or legacy ~/.gemini/antigravity-ide) or ~/.gemini/antigravity-cli (agy CLI).
  */
 
 import * as fs from 'fs';
@@ -197,18 +197,49 @@ export class CacheService implements ICacheService {
         }
     }
 
+    /** Delete order within a conversation group so .db precedes its -wal / -shm */
+    private getConversationDeleteOrder(fileName: string): number {
+        const index = CONVERSATION_EXTENSIONS.findIndex(ext => fileName.endsWith(ext));
+        return index === -1 ? 0 : index;
+    }
+
     /**
-     * Delete a code context
+     * Delete a code context in SQLite WAL-safe order (.pb/.db before -wal/-shm).
+     * Preserves -wal / -shm if the companion .db cannot be deleted, and propagates non-ENOENT failures.
      */
     async deleteContext(contextId: string): Promise<void> {
         if (!this.isValidId(contextId)) return;
+        let entries: fs.Dirent[];
         try {
-            const entries = await fs.promises.readdir(this.baseCodeContextsDir, { withFileTypes: true });
-            const matchingFiles = entries.filter(e => e.isFile() && this.getCodeContextBaseName(e.name) === contextId);
-            for (const file of matchingFiles) {
-                await fs.promises.rm(path.join(this.baseCodeContextsDir, file.name), { force: true });
+            entries = await fs.promises.readdir(this.baseCodeContextsDir, { withFileTypes: true });
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+            throw err;
+        }
+        const matchingFiles = entries
+            .filter(e => e.isFile() && this.getCodeContextBaseName(e.name) === contextId)
+            .sort((a, b) => this.getConversationDeleteOrder(a.name) - this.getConversationDeleteOrder(b.name));
+
+        let dbDeleteFailed = false;
+        let firstError: unknown = null;
+        for (const file of matchingFiles) {
+            const filePath = path.join(this.baseCodeContextsDir, file.name);
+            if ((file.name.endsWith('.db-wal') || file.name.endsWith('.db-shm')) && dbDeleteFailed) {
+                errorLog(`CacheService: kept ${file.name} because companion .db could not be deleted`);
+                continue;
             }
-        } catch { /* ignore errors */ }
+            try {
+                await fs.promises.rm(filePath);
+            } catch (err) {
+                if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
+                if (file.name.endsWith('.db')) dbDeleteFailed = true;
+                firstError ??= err;
+                errorLog(`CacheService: failed to delete context file ${file.name}`, err);
+            }
+        }
+        if (firstError !== null) {
+            throw firstError;
+        }
     }
 
     /**
@@ -260,7 +291,7 @@ export class CacheService implements ICacheService {
     }
 
     /**
-     * Delete a single file safely
+     * Delete a single file safely; refuses to orphan a live SQLite .db by deleting its -wal / -shm alone.
      */
     async deleteFile(filePath: string): Promise<void> {
         const resolvedPath = path.resolve(filePath);
@@ -268,7 +299,21 @@ export class CacheService implements ICacheService {
             throw new Error('Access denied: file lies outside allowed cache directories.');
         }
 
-        await fs.promises.rm(resolvedPath, { force: true });
+        const walOrShm = /^(.+\.db)-(?:wal|shm)$/i.exec(resolvedPath);
+        if (walOrShm) {
+            const dbExists = await fs.promises.access(walOrShm[1]).then(() => true, () => false);
+            if (dbExists) {
+                throw new Error('Cannot delete SQLite WAL/SHM file while its companion .db file exists.');
+            }
+        }
+
+        try {
+            await fs.promises.rm(resolvedPath);
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+                throw err;
+            }
+        }
     }
 
     /**

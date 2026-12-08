@@ -80,16 +80,57 @@ export const defaultHubDiscoveryDeps: HubDiscoveryDeps = {
 };
 
 /**
- * Extracts a `--name=value` or `--name value` CLI argument (supports single/double quotes).
+ * Extracts a `--name=value` or `--name value` CLI argument.
+ * Supports inner quotes (`--name="val"`), Windows outer quotes (`"--name=val"`),
+ * and unquoted values containing spaces (as joined by Unix `ps`) up to the next flag.
  */
 export function extractCliArgument(commandLine: string, argName: string): string | undefined {
     const escapedName = argName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const pattern = new RegExp(
-        `(?:^|\\s)--${escapedName}(?:=|\\s+)(?:"([^"]+)"|'([^']+)'|([^\\s]+))(?=\\s|$)`,
-        "i",
-    );
-    const match = commandLine.match(pattern);
-    return match?.[1] ?? match?.[2] ?? match?.[3];
+    const startPattern = new RegExp(`(?:^|\\s)(["']?)--${escapedName}(=|\\s+)`, "gi");
+
+    let match: RegExpExecArray | null;
+    while ((match = startPattern.exec(commandLine)) !== null) {
+        const outerQuote = match[1];
+        const separator = match[2];
+        const valueStart = match.index + match[0].length;
+
+        if (outerQuote) {
+            if (separator !== "=") {
+                continue;
+            }
+            const closeIdx = commandLine.indexOf(outerQuote, valueStart);
+            if (closeIdx <= valueStart) {
+                continue;
+            }
+            const after = commandLine[closeIdx + 1];
+            if (after !== undefined && !/\s/.test(after)) {
+                continue;
+            }
+            return commandLine.slice(valueStart, closeIdx);
+        }
+
+        const firstChar = commandLine[valueStart];
+        if (firstChar === '"' || firstChar === "'") {
+            const closeIdx = commandLine.indexOf(firstChar, valueStart + 1);
+            if (closeIdx <= valueStart + 1) {
+                continue;
+            }
+            const after = commandLine[closeIdx + 1];
+            if (after !== undefined && !/\s/.test(after)) {
+                continue;
+            }
+            return commandLine.slice(valueStart + 1, closeIdx);
+        }
+
+        const tail = commandLine.slice(valueStart);
+        const nextFlagMatch = /\s+(?:["']?--[a-zA-Z0-9]|-[a-zA-Z](?:[\s=]|$))/.exec(tail);
+        const raw = (nextFlagMatch ? tail.slice(0, nextFlagMatch.index) : tail).trim();
+        if (raw) {
+            return raw;
+        }
+    }
+
+    return undefined;
 }
 
 /**

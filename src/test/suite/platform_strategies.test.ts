@@ -512,6 +512,32 @@ language 12345 user   11u  IPv4  12346      0t0  TCP 127.0.0.1:42101 (LISTEN)`;
                 'antigravity-ide',
             );
             assert.strictEqual(extractCliArgument('agy --hub-port=58073', 'app_data_dir'), undefined);
+            assert.strictEqual(
+                extractCliArgument('agy --app_data_dir="antigravity"suffix --hub-port=58073', 'app_data_dir'),
+                undefined,
+            );
+        });
+
+        test('extractCliArgument preserves unquoted Unix paths with spaces and Windows outer-quoted arguments', () => {
+            assert.strictEqual(
+                extractCliArgument(
+                    'agy --hub --app_data_dir=antigravity --add-dir=/Users/alice/My Project --hub-port=58090',
+                    'add-dir',
+                ),
+                '/Users/alice/My Project',
+            );
+            assert.strictEqual(
+                extractCliArgument('agy --hub --add-dir /Users/alice/Project - Copy', 'add-dir'),
+                '/Users/alice/Project - Copy',
+            );
+            assert.strictEqual(
+                extractCliArgument('agy.exe "--add-dir=C:\\Users\\alice\\My Project" "--app_data_dir=antigravity"', 'add-dir'),
+                'C:\\Users\\alice\\My Project',
+            );
+            assert.strictEqual(
+                extractCliArgument('agy.exe "--add-dir=C:\\Users\\alice\\My Project" "--app_data_dir=antigravity"', 'app_data_dir'),
+                'antigravity',
+            );
         });
 
         test('parseHubDiscoveryJson rejects a blank csrfToken and malformed JSON', () => {

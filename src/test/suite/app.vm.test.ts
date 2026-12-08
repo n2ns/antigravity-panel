@@ -1992,6 +1992,49 @@ suite('AppViewModel Test Suite', () => {
         assert.strictEqual(taskLoads, 1, 'cached files are reused');
     });
 
+    test('checkCache should rescan disk before checking thresholds and notify on orphan-only auto-clean', async () => {
+        let scans = 0;
+        const overThresholdBytes = 150 * 1024 * 1024; // Exceeds 100 MB minimum warning threshold
+        mockCache.getCacheInfo = async () => {
+            scans++;
+            return {
+                totalSize: scans === 1 ? 1024 : overThresholdBytes,
+                brainSize: 0,
+                conversationsSize: scans === 1 ? 1024 : overThresholdBytes,
+                brainTasks: [],
+                codeContexts: []
+            };
+        };
+        configReader.set('cache.warningSize', 100);
+        configReader.set('cache.autoClean', false);
+
+        await vm.refreshCache();
+        assert.strictEqual(scans, 1);
+
+        const warnStub = sinon.stub(vscode.window, 'showWarningMessage').resolves(undefined);
+        const infoStub = sinon.stub(vscode.window, 'showInformationMessage').resolves(undefined);
+        try {
+            await vm.checkCache();
+            assert.strictEqual(scans, 2, 'checkCache must rescan cache before evaluating thresholds');
+            assert.strictEqual(vm.getState().cache.totalSize, overThresholdBytes);
+            assert.strictEqual(warnStub.callCount, 1, 'Manual warning should fire once disk usage exceeds threshold');
+
+            // Orphan-only auto-clean should also trigger completion info message
+            configReader.set('cache.autoClean', true);
+            mockCache.cleanCache = async () => ({
+                deletedCount: 0,
+                deletedConversationCount: 2,
+                freedBytes: 50 * 1024 * 1024,
+                failedCount: 0
+            });
+            await vm.checkCache();
+            assert.strictEqual(infoStub.callCount, 1, 'Orphan-only auto-clean must show completion notification');
+        } finally {
+            warnStub.restore();
+            infoStub.restore();
+        }
+    });
+
     test('reset refresh timer should not fire early for a reset beyond the setTimeout limit', async () => {
         const clock = sinon.useFakeTimers({ now: Date.now(), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
         try {

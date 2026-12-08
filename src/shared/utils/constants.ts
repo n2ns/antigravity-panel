@@ -16,8 +16,11 @@ export const QUOTA_RESET_HOURS_FALLBACK = 24;
 /** Gemini root directory name (relative to user home) */
 export const GEMINI_ROOT_DIR_NAME = ".gemini";
 
-/** Antigravity subdirectory name */
-export const ANTIGRAVITY_DIR_NAME = "antigravity-ide";
+/** Antigravity subdirectory name (2.6+ default) */
+export const ANTIGRAVITY_DIR_NAME = "antigravity";
+
+/** Legacy Antigravity IDE subdirectory name */
+export const ANTIGRAVITY_LEGACY_DIR_NAME = "antigravity-ide";
 
 /** App data subdirectory of the standalone agy CLI */
 export const ANTIGRAVITY_CLI_DIR_NAME = "antigravity-cli";

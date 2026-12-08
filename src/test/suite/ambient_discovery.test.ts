@@ -216,6 +216,97 @@ suite("AmbientDiscovery Test Suite", () => {
       verifyStub.restore();
     }
   });
+
+  test("filters process candidates by expectedWorkspaceIds and avoids hub-file hijack when all live processes belong to other workspaces", async () => {
+    const hubDeps = makeHubDeps({
+      "/home/dev/.gemini/antigravity/daemon/hub_38107.json": {
+        content: JSON.stringify({
+          pid: 116951,
+          httpsPort: 37051,
+          httpPort: 38107,
+          csrfToken: "other-ws-token",
+        }),
+      },
+    }, new Set([116951]));
+
+    const verifyStub = sinon.stub(detection, "verifyServerGateway").resolves({
+      success: true,
+      statusCode: 200,
+      protocol: "https",
+    });
+
+    try {
+      const discovery = new AmbientDiscovery(hubDeps) as unknown as {
+        locateBySignature(): Promise<ProcessInfo[]>;
+        executeDiscovery(expectedWorkspaceIds?: string[]): Promise<unknown>;
+      };
+      discovery.locateBySignature = async () => [{
+        pid: 116951,
+        ppid: 1,
+        extensionPort: 38107,
+        httpsPort: 37051,
+        csrfToken: "other-ws-token",
+        workspaceId: "file_home_dev_other_project",
+      }];
+
+      const result = await discovery.executeDiscovery(["file_home_dev_expected_project"]);
+      assert.strictEqual(result, null);
+      assert.strictEqual(verifyStub.callCount, 0);
+    } finally {
+      verifyStub.restore();
+    }
+  });
+
+  test("skips hub discovery files owned by rejected PIDs even when an eligible process fails to connect", async () => {
+    const hubDeps = makeHubDeps({
+      "/home/dev/.gemini/antigravity/daemon/hub_38107.json": {
+        content: JSON.stringify({
+          pid: 116951,
+          httpsPort: 37051,
+          httpPort: 38107,
+          csrfToken: "other-ws-token",
+        }),
+      },
+    }, new Set([116951, 222222]));
+
+    const verifyStub = sinon.stub(detection, "verifyServerGateway").callsFake(async (_host, port) => ({
+      success: port === 37051,
+      statusCode: port === 37051 ? 200 : 0,
+      protocol: "https" as const,
+    }));
+
+    try {
+      const discovery = new AmbientDiscovery(hubDeps) as unknown as {
+        locateBySignature(): Promise<ProcessInfo[]>;
+        lookupPorts(pid: number): Promise<number[]>;
+        executeDiscovery(expectedWorkspaceIds?: string[]): Promise<unknown>;
+      };
+      discovery.locateBySignature = async () => [
+        {
+          pid: 222222,
+          ppid: 1,
+          extensionPort: 0,
+          csrfToken: "expected-starting-token",
+          workspaceId: "file_home_dev_expected_project",
+        },
+        {
+          pid: 116951,
+          ppid: 1,
+          extensionPort: 38107,
+          httpsPort: 37051,
+          csrfToken: "other-ws-token",
+          workspaceId: "file_home_dev_other_project",
+        },
+      ];
+      discovery.lookupPorts = async () => [];
+
+      const result = await discovery.executeDiscovery(["file_home_dev_expected_project"]);
+      assert.strictEqual(result, null);
+      assert.strictEqual(verifyStub.callCount, 0);
+    } finally {
+      verifyStub.restore();
+    }
+  });
 });
 
 suite("AmbientDiscovery WSL host IP", () => {

@@ -20,7 +20,6 @@ import { AppViewModel } from "./view-model/app.vm";
 import { StatusBarManager } from "./view/status-bar";
 import { SidebarProvider } from "./view/sidebar-provider";
 import { initLogger, setDebugMode, infoLog, errorLog, warnLog, debugLog, getLogger, logQuotaSnapshot } from "./shared/utils/logger";
-import { formatBytes } from "./shared/utils/format";
 import type { CommunicationAttempt, TfaConfig } from "./shared/utils/types";
 import { getDetailedOSVersion, getIdeProductInfo, isAntigravityApp } from "./shared/utils/platform";
 import { getExpectedWorkspaceIds } from "./shared/utils/workspace_id";
@@ -530,74 +529,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       immediate: true,
     });
 
-    // State for notification cooldown
-    let lastAutoCleanNotificationTime = 0;
-
-    // Polling: Cache Check (for warnings and auto-clean)
+    // Polling: Cache Check (rescan disk, auto-clean or hourly warning)
     scheduler.register({
       name: "checkCache",
       interval: config['cache.scanInterval'] * 1000,
-      execute: async () => {
-        const state = appViewModel!.getState();
-        const currentConfig = configManager!.getConfig();
-        const cacheMB = state.cache.totalSize / (1024 * 1024);
-        const thresholdMB = currentConfig['cache.warningSize'];
-
-        if (cacheMB > thresholdMB) {
-          // Option 1: Auto-Clean (if enabled)
-          if (currentConfig['cache.autoClean']) {
-            const beforeSize = formatBytes(state.cache.totalSize);
-            const result = await appViewModel!.performAutoClean();
-            // performAutoClean already refreshes cache internally
-            if (result && result.deletedCount > 0) {
-              const now = Date.now();
-              // Show notification once per hour
-              if (now - lastAutoCleanNotificationTime > 3600 * 1000) {
-                const afterState = appViewModel!.getState();
-                const afterSize = formatBytes(afterState.cache.totalSize);
-                const message = vscode.l10n.t("Auto-clean completed. Before: {0}, After: {1}.", beforeSize, afterSize);
-                const viewAction = vscode.l10n.t("View");
-
-                vscode.window.showInformationMessage(message, viewAction).then(selection => {
-                  if (selection === viewAction) {
-                    const brainDirPath = cacheService!.getBrainDirPath();
-                    vscode.env.openExternal(vscode.Uri.file(brainDirPath)).then(undefined, err => {
-                      errorLog("Failed to open brain directory", err);
-                    });
-                  }
-                });
-                lastAutoCleanNotificationTime = now;
-              }
-            }
-            // Auto-clean handled, don't show manual warning
-            return;
-          }
-
-          // Option 2: Manual Warning (if auto-clean is OFF)
-          const lastWarned = storageService!.getLastCacheWarningTime();
-          const now = Date.now();
-          // Warning once per hour
-          if (!lastWarned || now - lastWarned > 3600 * 1000) {
-            const viewAction = vscode.l10n.t("View");
-            const settingsAction = vscode.l10n.t("Settings");
-            vscode.window.showWarningMessage(
-              vscode.l10n.t("Cache size ({0}) exceeds threshold.", state.cache.formattedTotal),
-              viewAction,
-              settingsAction
-            ).then(selection => {
-              if (selection === viewAction) {
-                const brainDirPath = cacheService!.getBrainDirPath();
-                vscode.env.openExternal(vscode.Uri.file(brainDirPath)).then(undefined, err => {
-                  errorLog("Failed to open brain directory", err);
-                });
-              } else if (selection === settingsAction) {
-                vscode.commands.executeCommand("tfa.openSettings");
-              }
-            });
-            storageService!.setLastCacheWarningTime(now);
-          }
-        }
-      },
+      execute: () => appViewModel!.checkCache(),
       immediate: false
     });
 

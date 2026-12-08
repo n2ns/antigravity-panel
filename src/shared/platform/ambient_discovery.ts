@@ -74,6 +74,18 @@ export function parseAmbientListeningPorts(
     return [...ports];
 }
 
+function normalizeLooseWorkspaceId(id: string): string {
+    return id.replace(/[._-]/g, "").toLowerCase();
+}
+
+function matchesExpectedWorkspace(candidateWs: string, expectedIds: string[]): boolean {
+    if (expectedIds.includes(candidateWs)) {
+        return true;
+    }
+    const candidateLoose = normalizeLooseWorkspaceId(candidateWs);
+    return expectedIds.some((eid) => normalizeLooseWorkspaceId(eid) === candidateLoose);
+}
+
 /**
  * AmbientDiscovery: A standalone, signature-based discovery layer.
  * This class is decoupled from the main Strategy pattern to provide
@@ -87,21 +99,46 @@ export class AmbientDiscovery {
     /**
      * Initiates a wide-spectrum search for processes containing the Antigravity signature,
      * falling back to hub discovery files if process listing yields nothing.
+     * When `expectedWorkspaceIds` is provided, candidates belonging to other workspaces are skipped.
      */
-    public async executeDiscovery(): Promise<LanguageServerInfo | null> {
+    public async executeDiscovery(expectedWorkspaceIds: string[] = []): Promise<LanguageServerInfo | null> {
         infoLog("AmbientDiscovery: Starting signature-based detection...");
 
         try {
             const candidates = await this.locateBySignature();
-            for (const candidate of candidates) {
+            const rejectedPids = new Set<number>();
+            const eligible: ProcessInfo[] = [];
+
+            if (expectedWorkspaceIds.length > 0) {
+                for (const candidate of candidates) {
+                    if (!candidate.workspaceId || matchesExpectedWorkspace(candidate.workspaceId, expectedWorkspaceIds)) {
+                        eligible.push(candidate);
+                    } else {
+                        rejectedPids.add(candidate.pid);
+                    }
+                }
+                eligible.sort((a, b) => Number(Boolean(b.workspaceId)) - Number(Boolean(a.workspaceId)));
+            } else {
+                eligible.push(...candidates);
+            }
+
+            for (const candidate of eligible) {
                 const connection = await this.probeAndEstablish(candidate);
                 if (connection) {
                     return connection;
                 }
             }
 
+            if (expectedWorkspaceIds.length > 0 && candidates.length > 0 && eligible.length === 0) {
+                debugLog("AmbientDiscovery: Skipping hub discovery file fallback because all live processes belong to other workspaces.");
+                return null;
+            }
+
             const hubCandidates = this.locateFromHubFiles();
             for (const candidate of hubCandidates) {
+                if (candidate.pid !== undefined && rejectedPids.has(candidate.pid)) {
+                    continue;
+                }
                 const connection = await this.probeCandidatePorts(
                     [candidate.httpsPort, candidate.httpPort].filter(
                         (p): p is number => typeof p === "number" && p > 0,

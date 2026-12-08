@@ -80,7 +80,7 @@
 
 ## 🗂️ Cache Management
 
-In Antigravity IDE the panel manages the IDE's own caches (`~/.gemini/antigravity-ide`); in other editors such as VS Code it manages the caches of the `agy` CLI (`~/.gemini/antigravity-cli`).
+In Antigravity IDE the panel manages the IDE's own caches (`~/.gemini/antigravity`, falling back to legacy `~/.gemini/antigravity-ide`); in other editors such as VS Code it manages the caches of the `agy` CLI (`~/.gemini/antigravity-cli`).
 
 ### Brain Tasks Management
 - Browse AI conversation caches with folder tree view

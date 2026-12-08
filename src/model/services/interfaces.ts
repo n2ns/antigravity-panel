@@ -108,6 +108,11 @@ export interface ICacheService {
      * @param keepCount Number of most recently active tasks to keep
      */
     cleanCache(keepCount?: number): Promise<CleanResult>;
+
+    /**
+     * Get the resolved brain directory path
+     */
+    getBrainDirPath?(): string;
 }
 
 // ==================== Storage Service ====================

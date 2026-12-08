@@ -44,6 +44,7 @@ export class AppViewModel implements vscode.Disposable {
     /** Previous remaining % per group for request detection */
     private _prevGroupRemaining = new Map<string, number>();
     private _quotaRefreshVersion = 0;
+    private _lastAutoCleanNotificationTime = 0;
     private _quotaUpdateQueue: Promise<void> = Promise.resolve();
     private _disposed = false;
 
@@ -323,6 +324,71 @@ export class AppViewModel implements vscode.Disposable {
         const result = await this.cacheService.cleanCache(this.getCleanKeepCount());
         await this.refreshCache();
         return result;
+    }
+
+    /**
+     * Periodic cache check: rescans disk, enforces auto-clean or emits hourly threshold warning.
+     */
+    async checkCache(): Promise<void> {
+        await this.refreshCache();
+        const state = this._state;
+        const currentConfig = this.configManager.getConfig();
+        const cacheMB = state.cache.totalSize / (1024 * 1024);
+        const thresholdMB = currentConfig['cache.warningSize'];
+
+        if (cacheMB <= thresholdMB) {
+            return;
+        }
+
+        if (currentConfig['cache.autoClean']) {
+            const beforeSize = formatBytes(state.cache.totalSize);
+            const result = await this.performAutoClean();
+            if (result && (result.deletedCount > 0 || result.deletedConversationCount > 0)) {
+                const now = Date.now();
+                if (now - this._lastAutoCleanNotificationTime > 3600 * 1000) {
+                    const afterSize = formatBytes(this._state.cache.totalSize);
+                    const message = vscode.l10n.t("Auto-clean completed. Before: {0}, After: {1}.", beforeSize, afterSize);
+                    const viewAction = vscode.l10n.t("View");
+
+                    vscode.window.showInformationMessage(message, viewAction).then(selection => {
+                        if (selection === viewAction) {
+                            const brainDirPath = this.cacheService.getBrainDirPath?.();
+                            if (brainDirPath) {
+                                vscode.env.openExternal(vscode.Uri.file(brainDirPath)).then(undefined, err => {
+                                    errorLog("Failed to open brain directory", err);
+                                });
+                            }
+                        }
+                    });
+                    this._lastAutoCleanNotificationTime = now;
+                }
+            }
+            return;
+        }
+
+        const lastWarned = this.storageService.getLastCacheWarningTime();
+        const now = Date.now();
+        if (!lastWarned || now - lastWarned > 3600 * 1000) {
+            const viewAction = vscode.l10n.t("View");
+            const settingsAction = vscode.l10n.t("Settings");
+            vscode.window.showWarningMessage(
+                vscode.l10n.t("Cache size ({0}) exceeds threshold.", state.cache.formattedTotal),
+                viewAction,
+                settingsAction
+            ).then(selection => {
+                if (selection === viewAction) {
+                    const brainDirPath = this.cacheService.getBrainDirPath?.();
+                    if (brainDirPath) {
+                        vscode.env.openExternal(vscode.Uri.file(brainDirPath)).then(undefined, err => {
+                            errorLog("Failed to open brain directory", err);
+                        });
+                    }
+                } else if (selection === settingsAction) {
+                    vscode.commands.executeCommand("tfa.openSettings");
+                }
+            });
+            await this.storageService.setLastCacheWarningTime(now);
+        }
     }
 
     /** Number of most recently active tasks a clean keeps */

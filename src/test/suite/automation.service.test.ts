@@ -20,7 +20,8 @@ class ClickerElement {
         private ownText = '',
         readonly className = '',
         readonly id = '',
-        readonly testId = ''
+        readonly testId = '',
+        readonly attrs: Record<string, string> = {}
     ) { }
 
     get innerText(): string {
@@ -65,6 +66,8 @@ class ClickerElement {
             if (value.startsWith('.')) return this.className.split(/\s+/).includes(value.slice(1));
             if (value.startsWith('#')) return this.id === value.slice(1);
             if (value === '[data-testid="agent-panel"]') return this.testId === 'agent-panel';
+            if (value === '[role="button"]') return this.getAttribute('role') === 'button';
+            if (value === 'a[href]') return this.tagName.toLowerCase() === 'a' && typeof this.attrs.href === 'string';
             return this.tagName.toLowerCase() === value.toLowerCase();
         });
     }
@@ -88,6 +91,7 @@ class ClickerElement {
     }
 
     getAttribute(name: string): string | null {
+        if (name in this.attrs) return this.attrs[name];
         if (name === 'role' && this.tagName === 'BUTTON') return 'button';
         return null;
     }
@@ -119,7 +123,9 @@ class ClickerDocument {
 
     constructor(readonly documentElement: ClickerElement) {
         this.defaultView = {
-            getComputedStyle: element => ({ cursor: element.closest('button') ? 'pointer' : 'default' })
+            getComputedStyle: element => ({
+                cursor: element.attrs.cursor || (element.closest('button, [role="button"]') ? 'pointer' : 'default')
+            })
         };
         this.attach(documentElement);
     }
@@ -1024,5 +1030,51 @@ suite('AutomationService Test Suite', () => {
 
         assert.ok(mockWs.close.calledOnce, 'Should close WebSocket connections');
         assert.strictEqual(connections.size, 0, 'Should clear connections map');
+    });
+
+    test('requires-input expander never clicks non-interactive containers, links, code blocks, or dangerous cards', () => {
+        const clock = sandbox.useFakeTimers({ now: 20_000 });
+        const html = new ClickerElement('HTML');
+        const panel = new ClickerElement('DIV', '', 'agent-panel');
+        const wrapper = new ClickerElement('DIV', '1 step requires input');
+        const pointerWrapper = new ClickerElement('DIV', '1 step requires input', '', '', '', { cursor: 'pointer' });
+        const link = new ClickerElement('A', 'See requires input docs', '', '', '', { href: 'https://example.com', cursor: 'pointer' });
+        const pre = new ClickerElement('PRE', 'echo "requires input"');
+        const codeLink = new ClickerElement('SPAN', 'requires input', '', '', '', { cursor: 'pointer' });
+        pre.append(codeLink);
+
+        const realExpander = new ClickerElement('BUTTON', '1 step requires input');
+        const roleExpander = new ClickerElement('DIV', 'Requires input', '', '', '', { role: 'button' });
+        const dangerousCard = new ClickerElement('DIV', 'rm -rf /');
+        const dangerousExpander = new ClickerElement('BUTTON', 'Requires input');
+        dangerousCard.append(dangerousExpander);
+
+        pointerWrapper.append(realExpander);
+        wrapper.append(pointerWrapper, link, pre, roleExpander);
+        panel.append(wrapper, dangerousCard);
+        html.append(panel);
+
+        const document = new ClickerDocument(html);
+        const window: any = { getComputedStyle: document.defaultView.getComputedStyle };
+        const runScan = () => new Function('window', 'document', 'NodeFilter', 'MouseEvent', `return (${service['getClickerScript']()})`)(
+            window, document, { SHOW_ELEMENT: 1 }, class { });
+
+        runScan();
+        assert.strictEqual(wrapper.clickCount, 0, 'Non-button ancestor DIV must not be clicked');
+        assert.strictEqual(pointerWrapper.clickCount, 0, 'Wrapper DIV containing buttons/links must not be clicked or receive parentElement.click()');
+        assert.strictEqual(link.clickCount, 0, 'Hyperlink matching "requires input" must not be clicked');
+        assert.strictEqual(pre.clickCount, 0, 'PRE block must not be clicked');
+        assert.strictEqual(codeLink.clickCount, 0, 'Element inside PRE/CODE must not be clicked');
+        assert.strictEqual(dangerousExpander.clickCount, 0, 'Expander inside a dangerous container must not be clicked');
+        assert.strictEqual(realExpander.clickCount, 1, 'Real button expander should be clicked once');
+        assert.strictEqual(roleExpander.clickCount, 1, 'role="button" expander should be clicked once');
+
+        // Throttled by EXPANDER_TTL_MS (2000ms)
+        clock.tick(1999);
+        runScan();
+        assert.strictEqual(realExpander.clickCount, 1);
+        clock.tick(1);
+        runScan();
+        assert.strictEqual(realExpander.clickCount, 2);
     });
 });
