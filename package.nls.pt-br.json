@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Exibir o cartão de estimativa local de uso de 7 dias na barra lateral",
-    "config.system.notifyOnAbnormalDrain.description": "Avisar sobre consumo anormal de cota quando o IDE estiver fechado ou a janela estiver sem foco e sem atividade no editor"
+    "config.system.notifyOnAbnormalDrain.description": "Avisar sobre consumo anormal de cota quando o IDE estiver fechado ou a janela estiver sem foco e sem atividade no editor",
+    "config.dashboard.primaryQuotaWindow.description": "Janela de cota exibida nos medidores principais de pool na barra lateral (ao definir weekly, a barra abaixo mostra 5h)",
+    "config.dashboard.primaryQuotaWindow.5h": "Limite de 5 horas no medidor principal e barra Weekly abaixo (padrão)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Limite semanal no medidor principal e barra de 5 horas abaixo",
+    "config.status.quotaWindow.description": "Escolha qual janela de cota exibir no texto da barra de status",
+    "config.status.quotaWindow.5h": "Mostrar apenas o limite de 5 horas (padrão)",
+    "config.status.quotaWindow.weekly": "Mostrar o limite semanal oficial em vez do limite de 5 horas",
+    "config.status.quotaWindow.both": "Mostrar o limite de 5 horas e o limite semanal oficial lado a lado",
+    "config.status.hiddenPools.description": "IDs de pools de cota para ocultar da barra de status e da dica de ferramenta (por exemplo, \"non-google\" para ocultar Claude/GPT)",
+    "config.status.showCredits.description": "Exibir créditos da conta (como Google One AI) na barra de status quando a exibição de cota estiver ativada"
 }

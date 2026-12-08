@@ -345,6 +345,32 @@ suite('ConfigManager Test Suite', () => {
       assert.strictEqual(config["status.criticalThreshold"], 20);
       assert.strictEqual(config["dashboard.refreshRate"], 90);
     });
+
+    test('should validate new dashboard primary window and status bar customization settings', () => {
+      const defaults = configManager.getConfig();
+      assert.strictEqual(defaults["dashboard.primaryQuotaWindow"], "5h");
+      assert.strictEqual(defaults["status.quotaWindow"], "5h");
+      assert.deepStrictEqual(defaults["status.hiddenPools"], []);
+      assert.strictEqual(defaults["status.showCredits"], true);
+
+      mockReader.set('dashboard.primaryQuotaWindow', 'weekly');
+      mockReader.set('status.quotaWindow', 'both');
+      mockReader.set('status.hiddenPools', [' Non-Google ', '', 42, 'non-google', 'GEMINI']);
+      mockReader.set('status.showCredits', false);
+      const custom = configManager.getConfig();
+      assert.strictEqual(custom["dashboard.primaryQuotaWindow"], "weekly");
+      assert.strictEqual(custom["status.quotaWindow"], "both");
+      assert.deepStrictEqual(custom["status.hiddenPools"], ['non-google', 'gemini']);
+      assert.strictEqual(custom["status.showCredits"], false);
+
+      mockReader.set('dashboard.primaryQuotaWindow', 'monthly');
+      mockReader.set('status.quotaWindow', 'invalid');
+      mockReader.set('status.hiddenPools', 'not-an-array');
+      const fallback = configManager.getConfig();
+      assert.strictEqual(fallback["dashboard.primaryQuotaWindow"], "5h");
+      assert.strictEqual(fallback["status.quotaWindow"], "5h");
+      assert.deepStrictEqual(fallback["status.hiddenPools"], []);
+    });
   });
 
   suite('get() method', () => {

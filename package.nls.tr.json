@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Kenar çubuğunda 7 günlük yerel kullanım tahmini kartını göster",
-    "config.system.notifyOnAbnormalDrain.description": "IDE kapalıyken veya pencere odak dışındayken ve düzenleyici etkinliği yokken olağan dışı kota tüketimini bildir"
+    "config.system.notifyOnAbnormalDrain.description": "IDE kapalıyken veya pencere odak dışındayken ve düzenleyici etkinliği yokken olağan dışı kota tüketimini bildir",
+    "config.dashboard.primaryQuotaWindow.description": "Kenar çubuğundaki ana havuz göstergelerinde gösterilen kota penceresi (weekly seçildiğinde alttaki çubuk 5h olur)",
+    "config.dashboard.primaryQuotaWindow.5h": "Ana göstergede 5 saatlik limit, altında Weekly çubuğu (varsayılan)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Ana göstergede haftalık limit, altında 5 saatlik çubuk",
+    "config.status.quotaWindow.description": "Durum çubuğu metninde görüntülenecek kota penceresini seçin",
+    "config.status.quotaWindow.5h": "Yalnızca 5 saatlik limiti göster (varsayılan)",
+    "config.status.quotaWindow.weekly": "5 saatlik limit yerine resmi haftalık limiti göster",
+    "config.status.quotaWindow.both": "Hem 5 saatlik limiti hem de resmi haftalık limiti yan yana göster",
+    "config.status.hiddenPools.description": "Durum çubuğundan ve ipucundan gizlenecek kota havuzu kimlikleri (örneğin Claude/GPT’yi gizlemek için \"non-google\")",
+    "config.status.showCredits.description": "Kota görünümü etkinken durum çubuğunda hesap kredilerini (ör. Google One AI) göster"
 }

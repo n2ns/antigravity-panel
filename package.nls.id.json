@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Tampilkan kartu estimasi penggunaan lokal 7 hari di sidebar",
-    "config.system.notifyOnAbnormalDrain.description": "Peringatkan konsumsi quota tidak wajar saat IDE tertutup atau jendela tidak fokus dan tidak ada aktivitas editor"
+    "config.system.notifyOnAbnormalDrain.description": "Peringatkan konsumsi quota tidak wajar saat IDE tertutup atau jendela tidak fokus dan tidak ada aktivitas editor",
+    "config.dashboard.primaryQuotaWindow.description": "Jendela kuota yang ditampilkan pada pengukur utama pool di bilah sisi (saat weekly dipilih, bilah di bawah menampilkan 5h)",
+    "config.dashboard.primaryQuotaWindow.5h": "Batas 5 jam pada pengukur utama, bilah Weekly di bawahnya (bawaan)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Batas mingguan pada pengukur utama, bilah 5 jam di bawahnya",
+    "config.status.quotaWindow.description": "Pilih jendela kuota yang ditampilkan pada teks bilah status",
+    "config.status.quotaWindow.5h": "Tampilkan batas 5 jam saja (bawaan)",
+    "config.status.quotaWindow.weekly": "Tampilkan batas mingguan resmi sebagai ganti batas 5 jam",
+    "config.status.quotaWindow.both": "Tampilkan batas 5 jam dan batas mingguan resmi berdampingan",
+    "config.status.hiddenPools.description": "ID pool kuota yang disembunyikan dari bilah status dan tooltip-nya (misalnya, \"non-google\" untuk menyembunyikan Claude/GPT)",
+    "config.status.showCredits.description": "Tampilkan kredit akun (seperti Google One AI) di bilah status saat tampilan kuota diaktifkan"
 }

@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "在侧边栏显示 7 天本地用量估算卡片",
-    "config.system.notifyOnAbnormalDrain.description": "IDE 关闭期间，或窗口失焦且无编辑活动时配额异常消耗则发出警告"
+    "config.system.notifyOnAbnormalDrain.description": "IDE 关闭期间，或窗口失焦且无编辑活动时配额异常消耗则发出警告",
+    "config.dashboard.primaryQuotaWindow.description": "侧边栏主配额池表盘显示的配额窗口（设为 weekly 时下方进度条切换显示 5h 限额）",
+    "config.dashboard.primaryQuotaWindow.5h": "主表盘显示 5 小时限额，下方显示 Weekly 进度条（默认）",
+    "config.dashboard.primaryQuotaWindow.weekly": "主表盘显示周限额，下方显示 5 小时进度条",
+    "config.status.quotaWindow.description": "选择状态栏文本中显示的配额窗口",
+    "config.status.quotaWindow.5h": "仅显示 5 小时限额（默认）",
+    "config.status.quotaWindow.weekly": "显示官方周限额以替代 5 小时限额",
+    "config.status.quotaWindow.both": "并排同时显示 5 小时限额与官方周限额",
+    "config.status.hiddenPools.description": "要从状态栏及悬浮提示中隐藏的配额池 ID（例如填 \"non-google\" 隐藏 Claude/GPT）",
+    "config.status.showCredits.description": "开启状态栏配额显示时同时显示账户积分（如 Google One AI）"
 }

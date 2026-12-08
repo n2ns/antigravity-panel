@@ -245,6 +245,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                 contextTooltip: vscode.l10n.t('Context window of the current conversation: tokens of the latest model call, as estimated by the Language Server. When it is full, the IDE compresses the conversation and earlier details may be lost.'),
                 contextCompressedAt: vscode.l10n.t('Compressed at {0}'),
                 weeklyLimitTooltip: vscode.l10n.t('Official weekly limit reported by Antigravity, shared by all models in this pool.'),
+                fiveHourLimitTooltip: vscode.l10n.t('Official 5-hour limit reported by Antigravity, shared by all models in this pool.'),
                 weeklyUsageTooltip: vscode.l10n.t('Local 7-day estimate: percentage points consumed across all short-term quota pools. Not an official weekly limit.'),
                 noSamplingData: vscode.l10n.t('No sampling data (IDE was closed)'),
                 last7Days: vscode.l10n.t('Last 7 days'),

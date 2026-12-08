@@ -120,5 +120,6 @@
     "Cache size: {0}": "缓存大小：{0}",
     "Antigravity Panel: Output channel not initialized.": "Antigravity Panel：输出通道尚未初始化。",
     "Failed to open file: {0}": "打开文件失败：{0}",
-    "Failed to create configuration file: {0}": "创建配置文件失败：{0}"
+    "Failed to create configuration file: {0}": "创建配置文件失败：{0}",
+    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Antigravity 报告的官方 5 小时限额，由该配额池中的所有模型共享。"
 }

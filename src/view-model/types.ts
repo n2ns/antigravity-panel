@@ -10,12 +10,14 @@ import type { AutomationStatus, ConversationContext } from '../model/services/in
 
 // ==================== Quota View State ====================
 
-/** Official weekly limit of a quota pool */
+/** Official weekly (or swapped 5-hour) limit bar of a quota pool */
 export interface QuotaWeeklyState {
     remaining: number;
     resetTime: string;
     /** Absolute reset timestamp (epoch ms); absent when unknown or server value was invalid */
     resetDate?: number;
+    /** Window shown in the bar below the gauge; omitted defaults to 'weekly' */
+    kind?: 'weekly' | '5h';
 }
 
 /** Quota group state (aggregated from models) */
@@ -153,6 +155,8 @@ export interface StatusBarGroupItem {
     shortLabel: string;
     percentage: number;
     resetTime: string;
+    /** True when the 5-hour bucket is disabled by the server and percentage/resetTime reflect weekly */
+    fiveHourDisabled?: boolean;
     /** Official weekly limit, rounded like `percentage` */
     weekly?: { percentage: number; resetTime: string };
 }

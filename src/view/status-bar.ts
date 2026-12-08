@@ -30,6 +30,22 @@ export class StatusBarManager implements vscode.Disposable {
             this.viewModel.onQuotaChange(() => this.update()),
             this.viewModel.onCacheChange(() => this.update())
         );
+
+        const configWatcher = (vscode.workspace as unknown as {
+            onDidChangeConfiguration?: (cb: (e: { affectsConfiguration: (s: string) => boolean }) => void) => vscode.Disposable;
+        }).onDidChangeConfiguration;
+        if (typeof configWatcher === "function") {
+            this._disposables.push(
+                configWatcher((e) => {
+                    if (
+                        e.affectsConfiguration("tfa.status") ||
+                        e.affectsConfiguration("tfa.dashboard.includeSecondaryModels")
+                    ) {
+                        this.update();
+                    }
+                })
+            );
+        }
     }
 
     showLoading(): void {
@@ -66,7 +82,10 @@ export class StatusBarManager implements vscode.Disposable {
             appState.cache,
             config["status.showQuota"],
             config["status.showCache"],
+            config["status.showCredits"] ?? true,
+            config["status.quotaWindow"] ?? "5h",
             config["status.scope"],
+            config["status.hiddenPools"] ?? [],
             config["status.warningThreshold"],
             config["status.criticalThreshold"],
             config["dashboard.includeSecondaryModels"]
@@ -78,47 +97,65 @@ export class StatusBarManager implements vscode.Disposable {
         cache: { totalSize: number } | null,
         showQuota: boolean,
         showCache: boolean,
+        showCredits: boolean,
+        quotaWindow: '5h' | 'weekly' | 'both',
         scope: 'primary' | 'all',
+        hiddenPools: string[],
         warningThreshold: number,
         criticalThreshold: number,
         includeSecondaryModels: boolean
     ): void {
         const parts: string[] = [];
         const tooltipRows: string[] = [];
+        const hiddenPoolSet = new Set(hiddenPools.map(id => id.toLowerCase()));
 
         // Filter groups based on config
         const visibleGroups = statusData.allGroups.filter(g =>
-            includeSecondaryModels || g.id !== 'gpt'
+            (includeSecondaryModels || g.id !== 'gpt') && !hiddenPoolSet.has(g.id.toLowerCase())
         );
 
         // No quota data yet (e.g. still detecting): show loading instead of a placeholder
         const quotaLoading = showQuota && statusData.allGroups.length === 0;
 
+        const includePoolOnWeek = scope === 'all' && visibleGroups.length > 1;
+        const appendGroupParts = (group: StatusBarGroupItem): void => {
+            if (quotaWindow === 'weekly' && group.weekly) {
+                const emoji = this.getStatusEmoji(group.weekly.percentage, warningThreshold, criticalThreshold);
+                parts.push(`${emoji} ${group.shortLabel} ${group.weekly.percentage}% ${group.weekly.resetTime}`);
+                return;
+            }
+            if (quotaWindow === 'both' && group.weekly) {
+                const weeklyEmoji = this.getStatusEmoji(group.weekly.percentage, warningThreshold, criticalThreshold);
+                if (group.fiveHourDisabled) {
+                    parts.push(`${weeklyEmoji} ${group.shortLabel} Week ${group.weekly.percentage}% ${group.weekly.resetTime}`);
+                    return;
+                }
+                const fiveHourEmoji = this.getStatusEmoji(group.percentage, warningThreshold, criticalThreshold);
+                parts.push(`${fiveHourEmoji} ${group.shortLabel} 5h ${group.percentage}% ${group.resetTime}`);
+                const weekPrefix = includePoolOnWeek ? `${group.shortLabel} ` : '';
+                parts.push(`${weeklyEmoji} ${weekPrefix}Week ${group.weekly.percentage}% ${group.weekly.resetTime}`);
+                return;
+            }
+            const statusEmoji = this.getStatusEmoji(
+                this.getEffectivePercentage(group),
+                warningThreshold,
+                criticalThreshold
+            );
+            parts.push(`${statusEmoji} ${this.formatCombinedDisplay(group)}`);
+        };
+
         if (quotaLoading) {
             parts.push("$(sync~spin) TFA");
         } else if (showQuota) {
             if (scope === 'all' && visibleGroups.length > 0) {
-                // Display all visible groups with percentage + reset time combined
-                visibleGroups.forEach(group => {
-                    const statusEmoji = this.getStatusEmoji(
-                        this.getEffectivePercentage(group),
-                        warningThreshold,
-                        criticalThreshold
-                    );
-                    const combinedText = this.formatCombinedDisplay(group);
-                    parts.push(`${statusEmoji} ${combinedText}`);
-                });
-            } else {
-                // Default: Display primary only (if it's not hidden)
+                visibleGroups.forEach(appendGroupParts);
+            } else if (scope === 'primary') {
                 const primary = statusData.primary;
-                if (includeSecondaryModels || primary.id !== 'gpt') {
-                    const statusEmoji = this.getStatusEmoji(
-                        this.getEffectivePercentage(primary),
-                        warningThreshold,
-                        criticalThreshold
-                    );
-                    const combinedText = this.formatCombinedDisplay(primary);
-                    parts.push(`${statusEmoji} ${combinedText}`);
+                const primaryVisible = (includeSecondaryModels || primary.id !== 'gpt')
+                    && !hiddenPoolSet.has(primary.id.toLowerCase());
+                const targetGroup = primaryVisible ? primary : visibleGroups[0];
+                if (targetGroup) {
+                    appendGroupParts(targetGroup);
                 }
             }
 
@@ -138,7 +175,7 @@ export class StatusBarManager implements vscode.Disposable {
             tooltipRows.push(`| 💿 Cache | ${formatBytes(cache.totalSize)} |  | |`);
         }
 
-        if (showQuota) {
+        if (showQuota && showCredits) {
             const credits = this.viewModel.getState().tokenUsage?.userCredits || [];
             credits.forEach(credit => {
                 parts.push(`$(credit-card) ${credit.creditAmount}`);

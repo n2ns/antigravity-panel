@@ -1305,6 +1305,71 @@ suite('AppViewModel Test Suite', () => {
             assert.strictEqual(claudeItem?.resetTime, '5h 0m');
             assert.strictEqual(claudeItem?.weekly, undefined);
         });
+
+        test('dashboard.primaryQuotaWindow weekly swaps main gauge and 5h bar, and omits disabled 5h bar', async () => {
+            configReader.set('dashboard.primaryQuotaWindow', 'weekly');
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [geminiModel],
+                fiveHourLimits: [
+                    { bucketId: 'gemini-5h', remainingPercentage: 82, resetTime: inHours(3) },
+                    { bucketId: '3p-5h', remainingPercentage: 100, disabled: true }
+                ],
+                weeklyLimits: [
+                    { bucketId: 'gemini-weekly', remainingPercentage: 35, resetTime: inHours(96) },
+                    { bucketId: '3p-weekly', remainingPercentage: 0, resetTime: inHours(5) }
+                ]
+            });
+
+            await vm.refreshQuota();
+
+            const items = vm.getState().quota.displayItems;
+            const geminiItem = items.find(i => i.label === 'Gemini');
+            assert.strictEqual(geminiItem?.remaining, 35);
+            assert.strictEqual(geminiItem?.resetTime, '4d 0h');
+            assert.strictEqual(geminiItem?.weekly?.kind, '5h');
+            assert.strictEqual(geminiItem?.weekly?.remaining, 82);
+            assert.strictEqual(geminiItem?.weekly?.resetTime, '3h 0m');
+
+            const claudeItem = items.find(i => i.label === 'Claude');
+            assert.strictEqual(claudeItem?.remaining, 0);
+            assert.strictEqual(claudeItem?.resetTime, '5h 0m');
+            assert.strictEqual(claudeItem?.weekly, undefined, 'disabled 5h bar must not be rendered underneath');
+        });
+
+        test('dashboard.primaryQuotaWindow weekly handles weekly-only pools and live toggle back to 5h', async () => {
+            configReader.set('dashboard.primaryQuotaWindow', 'weekly');
+            mockQuota.fetchQuota = async () => ({
+                timestamp: new Date(),
+                models: [geminiModel],
+                fiveHourLimits: [{ bucketId: 'gemini-5h', remainingPercentage: 82, resetTime: inHours(3) }],
+                weeklyLimits: [
+                    { bucketId: 'gemini-weekly', remainingPercentage: 35, resetTime: inHours(96) },
+                    { bucketId: '3p-weekly', remainingPercentage: 60, resetTime: inHours(120) }
+                ]
+            });
+
+            await vm.refreshQuota();
+
+            let claudeItem = vm.getState().quota.displayItems.find(i => i.label === 'Claude');
+            assert.strictEqual(claudeItem?.hasData, true, 'weekly-only pool has valid gauge data');
+            assert.strictEqual(claudeItem?.remaining, 60);
+            assert.strictEqual(claudeItem?.resetTime, '5d 0h');
+            assert.strictEqual(claudeItem?.weekly, undefined, 'must not show bogus 5h 0% N/A bar when 5h has no data');
+
+            // Switch back to 5h via onConfigurationChanged without refetching
+            configReader.set('dashboard.primaryQuotaWindow', '5h');
+            await vm.onConfigurationChanged();
+
+            const geminiItem = vm.getState().quota.displayItems.find(i => i.label === 'Gemini');
+            assert.strictEqual(geminiItem?.remaining, 82);
+            assert.strictEqual(geminiItem?.weekly?.kind, undefined);
+            assert.strictEqual(geminiItem?.weekly?.remaining, 35);
+
+            claudeItem = vm.getState().quota.displayItems.find(i => i.label === 'Claude');
+            assert.strictEqual(claudeItem?.hasData, false);
+            assert.strictEqual(claudeItem?.weekly?.remaining, 60);
+        });
     });
 
     test('output channel changes should not count as editor activity', () => {

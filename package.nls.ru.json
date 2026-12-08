@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Показывать на боковой панели карточку локальной оценки использования за 7 дней",
-    "config.system.notifyOnAbnormalDrain.description": "Предупреждать об аномальном расходе квоты, когда IDE закрыта или окно неактивно и в редакторе нет действий"
+    "config.system.notifyOnAbnormalDrain.description": "Предупреждать об аномальном расходе квоты, когда IDE закрыта или окно неактивно и в редакторе нет действий",
+    "config.dashboard.primaryQuotaWindow.description": "Окно квоты на основных шкалах пулов в боковой панели (при weekly полоса ниже показывает 5h)",
+    "config.dashboard.primaryQuotaWindow.5h": "5-часовой лимит на основной шкале, полоса Weekly ниже (по умолчанию)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Недельный лимит на основной шкале, 5-часовая полоса ниже",
+    "config.status.quotaWindow.description": "Выберите окно квоты для отображения в тексте строки состояния",
+    "config.status.quotaWindow.5h": "Показывать только 5-часовой лимит (по умолчанию)",
+    "config.status.quotaWindow.weekly": "Показывать официальный недельный лимит вместо 5-часового",
+    "config.status.quotaWindow.both": "Показывать 5-часовой и официальный недельный лимиты рядом",
+    "config.status.hiddenPools.description": "Идентификаторы пулов квот, скрываемые из строки состояния и подсказки (например, \"non-google\" для скрытия Claude/GPT)",
+    "config.status.showCredits.description": "Показывать кредиты аккаунта (например, Google One AI) в строке состояния, если включено отображение квот"
 }

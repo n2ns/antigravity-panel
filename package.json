@@ -255,6 +255,20 @@
             ],
             "description": "%config.dashboard.viewMode.description%"
           },
+          "tfa.dashboard.primaryQuotaWindow": {
+            "type": "string",
+            "default": "5h",
+            "order": 25,
+            "enum": [
+              "5h",
+              "weekly"
+            ],
+            "enumDescriptions": [
+              "%config.dashboard.primaryQuotaWindow.5h%",
+              "%config.dashboard.primaryQuotaWindow.weekly%"
+            ],
+            "description": "%config.dashboard.primaryQuotaWindow.description%"
+          },
           "tfa.dashboard.historyRange": {
             "type": "number",
             "default": 90,
@@ -293,6 +307,28 @@
             "order": 20,
             "description": "%config.status.showCache.description%"
           },
+          "tfa.status.showCredits": {
+            "type": "boolean",
+            "default": true,
+            "order": 22,
+            "description": "%config.status.showCredits.description%"
+          },
+          "tfa.status.quotaWindow": {
+            "type": "string",
+            "default": "5h",
+            "order": 25,
+            "enum": [
+              "5h",
+              "weekly",
+              "both"
+            ],
+            "enumDescriptions": [
+              "%config.status.quotaWindow.5h%",
+              "%config.status.quotaWindow.weekly%",
+              "%config.status.quotaWindow.both%"
+            ],
+            "description": "%config.status.quotaWindow.description%"
+          },
           "tfa.status.scope": {
             "type": "string",
             "default": "all",
@@ -306,6 +342,20 @@
               "%config.status.scope.all%"
             ],
             "description": "%config.status.scope.description%"
+          },
+          "tfa.status.hiddenPools": {
+            "type": "array",
+            "default": [],
+            "order": 36,
+            "items": {
+              "type": "string",
+              "enum": [
+                "gemini",
+                "non-google"
+              ]
+            },
+            "uniqueItems": true,
+            "description": "%config.status.hiddenPools.description%"
           },
           "tfa.status.warningThreshold": {
             "type": "number",

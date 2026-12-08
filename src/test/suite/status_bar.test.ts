@@ -261,4 +261,215 @@ suite('StatusBarManager Test Suite', () => {
         assert.strictEqual(mockStatusBarItem.tooltip, 'Antigravity Panel: Detecting...');
         assert.strictEqual(isShown, true);
     });
+
+    test('should display weekly or both quota windows when status.quotaWindow is configured', () => {
+        const geminiWithWeekly: StatusBarGroupItem = {
+            id: 'gemini',
+            label: 'Gemini',
+            shortLabel: 'Gemini',
+            percentage: 95,
+            resetTime: '4h 30m',
+            weekly: { percentage: 80, resetTime: '5d 12h' }
+        };
+        const claudeNoWeekly: StatusBarGroupItem = {
+            id: 'non-google',
+            label: 'Claude',
+            shortLabel: 'Claude',
+            percentage: 100,
+            resetTime: '5h'
+        };
+        mockViewModel.getStatusBarData = () => ({ primary: geminiWithWeekly, allGroups: [geminiWithWeekly, claudeNoWeekly] });
+
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": true,
+            "status.showCache": false,
+            "status.showCredits": false,
+            "status.quotaWindow": "weekly",
+            "status.scope": "all",
+            "status.hiddenPools": [],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+        statusBarManager.update();
+        assert.strictEqual(mockStatusBarItem.text, '🟢 Gemini 80% 5d 12h | 🟢 Claude 100% 5h');
+
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": true,
+            "status.showCache": false,
+            "status.showCredits": false,
+            "status.quotaWindow": "both",
+            "status.scope": "primary",
+            "status.hiddenPools": [],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+        statusBarManager.update();
+        assert.strictEqual(mockStatusBarItem.text, '🟢 Gemini 5h 95% 4h 30m | 🟢 Week 80% 5d 12h');
+    });
+
+    test('should hide configured pools from status bar text and tooltip and fall back when primary is hidden', () => {
+        const geminiGroup: StatusBarGroupItem = {
+            id: 'gemini',
+            label: 'Gemini',
+            shortLabel: 'Gemini',
+            percentage: 90,
+            resetTime: '4h',
+            weekly: { percentage: 70, resetTime: '4d' }
+        };
+        const claudeGroup: StatusBarGroupItem = {
+            id: 'non-google',
+            label: 'Claude',
+            shortLabel: 'Claude',
+            percentage: 50,
+            resetTime: '3h',
+            weekly: { percentage: 25, resetTime: '2d' }
+        };
+        mockViewModel.getStatusBarData = () => ({ primary: claudeGroup, allGroups: [geminiGroup, claudeGroup] });
+
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": true,
+            "status.showCache": false,
+            "status.showCredits": true,
+            "status.quotaWindow": "5h",
+            "status.scope": "primary",
+            "status.hiddenPools": ["non-google"],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+        statusBarManager.update();
+
+        assert.ok(mockStatusBarItem.text.includes('🟢 Gemini 90% 4h'));
+        assert.ok(!mockStatusBarItem.text.includes('Claude'));
+        assert.ok(!mockStatusBarItem.tooltip.value.includes('Claude'));
+        assert.ok(mockStatusBarItem.text.includes('$(credit-card) 998'));
+    });
+
+    test('should hide user credits when status.showCredits is false', () => {
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": true,
+            "status.showCache": false,
+            "status.showCredits": false,
+            "status.quotaWindow": "5h",
+            "status.scope": "primary",
+            "status.hiddenPools": [],
+            "status.warningThreshold": 30,
+            "status.criticalThreshold": 10,
+            "dashboard.includeSecondaryModels": false
+        });
+        statusBarManager.update();
+
+        assert.ok(mockStatusBarItem.text.includes('🟢 Fls 75% 2h 30m'));
+        assert.ok(!mockStatusBarItem.text.includes('$(credit-card)'));
+        assert.ok(!mockStatusBarItem.tooltip.value.includes('Google One AI'));
+    });
+
+    test('should show pool labels on Week in multi-pool both mode, handle fiveHourDisabled, and fall back when all pools hidden', () => {
+        const geminiGroup: StatusBarGroupItem = {
+            id: 'gemini',
+            label: 'Gemini',
+            shortLabel: 'Gemini',
+            percentage: 95,
+            resetTime: '4h',
+            weekly: { percentage: 80, resetTime: '5d' }
+        };
+        const claudeExhaustedWeekly: StatusBarGroupItem = {
+            id: 'non-google',
+            label: 'Claude',
+            shortLabel: 'Claude',
+            percentage: 0,
+            resetTime: '5h',
+            fiveHourDisabled: true,
+            weekly: { percentage: 0, resetTime: '5h' }
+        };
+        mockViewModel.getStatusBarData = () => ({ primary: geminiGroup, allGroups: [geminiGroup, claudeExhaustedWeekly] });
+
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": true,
+            "status.showCache": false,
+            "status.showCredits": false,
+            "status.quotaWindow": "both",
+            "status.scope": "all",
+            "status.hiddenPools": [],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+        statusBarManager.update();
+        assert.strictEqual(
+            mockStatusBarItem.text,
+            '🟢 Gemini 5h 95% 4h | 🟢 Gemini Week 80% 5d | 🔴 Claude Week 0% 5h'
+        );
+
+        // Hiding all pools with cache and credits off falls back to $(check) TFA
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": true,
+            "status.showCache": false,
+            "status.showCredits": false,
+            "status.quotaWindow": "both",
+            "status.scope": "all",
+            "status.hiddenPools": ["gemini", "non-google"],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+        statusBarManager.update();
+        assert.strictEqual(mockStatusBarItem.text, '$(check) TFA');
+        assert.strictEqual(mockStatusBarItem.tooltip, 'Antigravity Panel');
+
+        // showQuota: false suppresses credits even when showCredits is true
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": false,
+            "status.showCache": false,
+            "status.showCredits": true,
+            "status.quotaWindow": "5h",
+            "status.scope": "all",
+            "status.hiddenPools": [],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+        statusBarManager.update();
+        assert.strictEqual(mockStatusBarItem.text, '$(check) TFA');
+    });
+
+    test('should react to tfa.status configuration changes directly', () => {
+        let listener: ((e: { affectsConfiguration: (s: string) => boolean }) => void) | undefined;
+        const ws = vscode.workspace as unknown as {
+            onDidChangeConfiguration?: (cb: (e: { affectsConfiguration: (s: string) => boolean }) => void) => vscode.Disposable;
+        };
+        const original = ws.onDidChangeConfiguration;
+        ws.onDidChangeConfiguration = (cb) => {
+            listener = cb;
+            return { dispose: () => { } };
+        };
+
+        try {
+            const localManager = new StatusBarManager(
+                mockViewModel as AppViewModel,
+                mockConfigManager as ConfigManager
+            );
+            (localManager as any).item = mockStatusBarItem;
+
+            mockConfigManager.getConfig = () => ({
+                "status.showQuota": true,
+                "status.showCache": false,
+                "status.showCredits": false,
+                "status.quotaWindow": "5h",
+                "status.scope": "primary",
+                "status.hiddenPools": [],
+                "status.warningThreshold": 30,
+                "status.criticalThreshold": 10,
+                "dashboard.includeSecondaryModels": false
+            });
+            listener?.({ affectsConfiguration: (s) => s === 'tfa.status' });
+            assert.strictEqual(mockStatusBarItem.text, '🟢 Fls 75% 2h 30m');
+
+            localManager.dispose();
+        } finally {
+            ws.onDidChangeConfiguration = original;
+        }
+    });
 });

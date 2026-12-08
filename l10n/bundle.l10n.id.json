@@ -120,5 +120,6 @@
     "Cache size: {0}": "Ukuran cache: {0}",
     "Antigravity Panel: Output channel not initialized.": "Antigravity Panel: Saluran output belum diinisialisasi.",
     "Failed to open file: {0}": "Gagal membuka file: {0}",
-    "Failed to create configuration file: {0}": "Gagal membuat file konfigurasi: {0}"
+    "Failed to create configuration file: {0}": "Gagal membuat file konfigurasi: {0}",
+    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Batas resmi 5 jam yang dilaporkan oleh Antigravity, digunakan bersama oleh semua model di pool ini."
 }

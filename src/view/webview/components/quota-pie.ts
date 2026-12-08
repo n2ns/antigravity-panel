@@ -57,11 +57,16 @@ export class QuotaPie extends LitElement {
     const resetText = weekly.resetDate !== undefined
       ? formatTimeUntilReset(weekly.resetDate - Date.now())
       : weekly.resetTime;
+    const isFiveHour = weekly.kind === '5h';
+    const label = isFiveHour ? '5h' : (t?.weekly || 'Weekly');
+    const tooltip = isFiveHour
+      ? (t?.fiveHourLimitTooltip || 'Official 5-hour limit reported by Antigravity, shared by all models in this pool.')
+      : (t?.weeklyLimitTooltip || 'Official weekly limit reported by Antigravity, shared by all models in this pool.');
     return html`
       <div class="weekly-limit"
-           data-tooltip="${t?.weeklyLimitTooltip || 'Official weekly limit reported by Antigravity, shared by all models in this pool.'}">
+           data-tooltip="${tooltip}">
         <div class="weekly-limit-header">
-          <span>${t?.weekly || 'Weekly'}</span>
+          <span>${label}</span>
           <span class="weekly-limit-value">${remaining.toFixed(0)}%</span>
         </div>
         <div class="weekly-limit-track">

@@ -120,5 +120,6 @@
     "Cache size: {0}": "Tamanho do cache: {0}",
     "Antigravity Panel: Output channel not initialized.": "Antigravity Panel: canal de saída não inicializado.",
     "Failed to open file: {0}": "Não foi possível abrir o arquivo: {0}",
-    "Failed to create configuration file: {0}": "Não foi possível criar o arquivo de configuração: {0}"
+    "Failed to create configuration file: {0}": "Não foi possível criar o arquivo de configuração: {0}",
+    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Limite oficial de 5 horas informado pelo Antigravity, compartilhado por todos os modelos neste pool."
 }

@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Afficher la carte d'estimation locale d'utilisation sur 7 jours dans la barre latérale",
-    "config.system.notifyOnAbnormalDrain.description": "Avertir en cas de consommation anormale du quota lorsque l'IDE est fermé ou que la fenêtre est inactive sans activité dans l'éditeur"
+    "config.system.notifyOnAbnormalDrain.description": "Avertir en cas de consommation anormale du quota lorsque l'IDE est fermé ou que la fenêtre est inactive sans activité dans l'éditeur",
+    "config.dashboard.primaryQuotaWindow.description": "Fenêtre de quota affichée sur les jauges principales de la barre latérale (en mode weekly, la barre inférieure affiche 5h)",
+    "config.dashboard.primaryQuotaWindow.5h": "Limite de 5 heures sur la jauge principale, barre Weekly en dessous (par défaut)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Limite hebdomadaire sur la jauge principale, barre de 5 heures en dessous",
+    "config.status.quotaWindow.description": "Choisissez la fenêtre de quota à afficher dans la barre d’état",
+    "config.status.quotaWindow.5h": "Afficher uniquement la limite de 5 heures (par défaut)",
+    "config.status.quotaWindow.weekly": "Afficher la limite hebdomadaire officielle à la place de la limite de 5 heures",
+    "config.status.quotaWindow.both": "Afficher côte à côte la limite de 5 heures et la limite hebdomadaire officielle",
+    "config.status.hiddenPools.description": "IDs des pools de quota à masquer dans la barre d’état et son infobulle (par exemple, \"non-google\" pour masquer Claude/GPT)",
+    "config.status.showCredits.description": "Afficher les crédits du compte (tels que Google One AI) dans la barre d’état lorsque l’affichage du quota est activé"
 }

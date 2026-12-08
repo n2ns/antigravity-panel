@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "사이드바에 7일 로컬 사용량 추정 카드를 표시합니다",
-    "config.system.notifyOnAbnormalDrain.description": "IDE가 종료되어 있거나 창이 비활성화되고 편집 활동이 없을 때 비정상적인 쿼터 소모를 경고합니다"
+    "config.system.notifyOnAbnormalDrain.description": "IDE가 종료되어 있거나 창이 비활성화되고 편집 활동이 없을 때 비정상적인 쿼터 소모를 경고합니다",
+    "config.dashboard.primaryQuotaWindow.description": "사이드바 기본 풀 게이지에 표시할 할당량 기준(weekly 선택 시 아래 막대가 5h로 전환됨)",
+    "config.dashboard.primaryQuotaWindow.5h": "기본 게이지에 5시간 한도, 아래에 Weekly 막대 표시(기본값)",
+    "config.dashboard.primaryQuotaWindow.weekly": "기본 게이지에 주간 한도, 아래에 5시간 막대 표시",
+    "config.status.quotaWindow.description": "상태 표시줄 텍스트에 표시할 할당량 기준을 선택합니다",
+    "config.status.quotaWindow.5h": "5시간 한도만 표시(기본값)",
+    "config.status.quotaWindow.weekly": "5시간 한도 대신 공식 주간 한도 표시",
+    "config.status.quotaWindow.both": "5시간 한도와 공식 주간 한도를 나란히 표시",
+    "config.status.hiddenPools.description": "상태 표시줄과 툴팁에서 숨길 할당량 풀 ID(예: Claude/GPT를 숨기려면 \"non-google\")",
+    "config.status.showCredits.description": "할당량 표시가 활성화된 경우 상태 표시줄에 계정 크레딧(예: Google One AI) 표시"
 }

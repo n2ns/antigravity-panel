@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Mostrar la tarjeta de estimación local de uso de 7 días en la barra lateral",
-    "config.system.notifyOnAbnormalDrain.description": "Avisar del consumo anómalo de cuota cuando el IDE esté cerrado o la ventana esté inactiva sin actividad en el editor"
+    "config.system.notifyOnAbnormalDrain.description": "Avisar del consumo anómalo de cuota cuando el IDE esté cerrado o la ventana esté inactiva sin actividad en el editor",
+    "config.dashboard.primaryQuotaWindow.description": "Ventana de cuota mostrada en los medidores principales de grupo en la barra lateral (al elegir weekly, la barra inferior muestra 5h)",
+    "config.dashboard.primaryQuotaWindow.5h": "Límite de 5 horas en el medidor principal y barra Weekly debajo (predeterminado)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Límite semanal en el medidor principal y barra de 5 horas debajo",
+    "config.status.quotaWindow.description": "Elige qué ventana de cuota mostrar en el texto de la barra de estado",
+    "config.status.quotaWindow.5h": "Mostrar solo el límite de 5 horas (predeterminado)",
+    "config.status.quotaWindow.weekly": "Mostrar el límite semanal oficial en lugar del límite de 5 horas",
+    "config.status.quotaWindow.both": "Mostrar el límite de 5 horas y el límite semanal oficial juntos",
+    "config.status.hiddenPools.description": "IDs de grupos de cuota que se ocultarán de la barra de estado y su información emergente (por ejemplo, \"non-google\" para ocultar Claude/GPT)",
+    "config.status.showCredits.description": "Mostrar los créditos de la cuenta (como Google One AI) en la barra de estado cuando la cuota está activada"
 }

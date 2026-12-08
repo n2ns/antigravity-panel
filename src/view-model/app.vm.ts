@@ -1300,15 +1300,37 @@ export class AppViewModel implements vscode.Disposable {
         const hiddenWhenEmpty = new Set(
             this.strategyManager.getQuotaPools().filter(pool => pool.hideWhenEmpty).map(pool => pool.id)
         );
-        return groups.filter(g => g.hasData || g.weekly || !hiddenWhenEmpty.has(g.id)).map(g => ({
-            label: g.label,
-            remaining: g.remaining,
-            resetTime: g.resetTime,
-            resetDate: g.resetDate,
-            hasData: g.hasData,
-            themeColor: g.themeColor,
-            weekly: g.weekly
-        }));
+        const swapToWeekly = config["dashboard.primaryQuotaWindow"] === 'weekly';
+        return groups.filter(g => g.hasData || g.weekly || !hiddenWhenEmpty.has(g.id)).map(g => {
+            if (swapToWeekly && g.weekly) {
+                const secondaryFiveHour: QuotaWeeklyState | undefined = !g.hasData || g.fiveHourDisabled
+                    ? undefined
+                    : {
+                        remaining: g.remaining,
+                        resetTime: g.resetTime,
+                        resetDate: g.resetDate,
+                        kind: '5h'
+                    };
+                return {
+                    label: g.label,
+                    remaining: g.weekly.remaining,
+                    resetTime: g.weekly.resetTime,
+                    resetDate: g.weekly.resetDate,
+                    hasData: true,
+                    themeColor: g.themeColor,
+                    weekly: secondaryFiveHour
+                };
+            }
+            return {
+                label: g.label,
+                remaining: g.remaining,
+                resetTime: g.resetTime,
+                resetDate: g.resetDate,
+                hasData: g.hasData,
+                themeColor: g.themeColor,
+                weekly: g.weekly
+            };
+        });
     }
 
     private async updateCacheState(cache: CacheInfo): Promise<void> {
@@ -1387,6 +1409,7 @@ export class AppViewModel implements vscode.Disposable {
                     shortLabel: config?.shortLabel || g.label.substring(0, 3),
                     percentage: Math.round(g.remaining),
                     resetTime: g.resetTime,
+                    ...(g.fiveHourDisabled ? { fiveHourDisabled: true } : {}),
                     weekly: g.weekly
                         ? { percentage: Math.round(g.weekly.remaining), resetTime: g.weekly.resetTime }
                         : undefined

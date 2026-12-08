@@ -21,6 +21,8 @@ export interface WeeklyLimitData {
   resetTime: string;
   /** Absolute reset timestamp (epoch ms); absent when unknown or server value was invalid */
   resetDate?: number;
+  /** Window shown in the bar below the gauge; omitted defaults to 'weekly' */
+  kind?: 'weekly' | '5h';
 }
 
 // ==================== Chart Types ====================

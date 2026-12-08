@@ -120,5 +120,6 @@
     "Cache size: {0}": "캐시 크기: {0}",
     "Antigravity Panel: Output channel not initialized.": "Antigravity Panel: 출력 채널이 초기화되지 않았습니다.",
     "Failed to open file: {0}": "파일을 열지 못했습니다: {0}",
-    "Failed to create configuration file: {0}": "구성 파일을 만들지 못했습니다: {0}"
+    "Failed to create configuration file: {0}": "구성 파일을 만들지 못했습니다: {0}",
+    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Antigravity에서 보고한 공식 5시간 한도로, 이 풀의 모든 모델이 공유합니다."
 }

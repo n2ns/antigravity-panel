@@ -277,6 +277,8 @@ export interface TfaConfig {
   "dashboard.gaugeStyle": "semi-arc" | "classic-donut";
   /** Quota visualization mode */
   "dashboard.viewMode": "groups" | "models";
+  /** Primary quota window shown on pool gauges */
+  "dashboard.primaryQuotaWindow": "5h" | "weekly";
   /** History chart display time range (minutes), default 90 */
   "dashboard.historyRange": number;
   /** Polling interval (seconds), minimum value 60 */
@@ -295,12 +297,18 @@ export interface TfaConfig {
   "status.showQuota": boolean;
   /** Whether to show cache size in status bar */
   "status.showCache": boolean;
+  /** Whether to show user credits (e.g. Google One AI) in status bar */
+  "status.showCredits": boolean;
+  /** Quota window shown in status bar text */
+  "status.quotaWindow": "5h" | "weekly" | "both";
   /** Status bar warning threshold (%) */
   "status.warningThreshold": number;
   /** Status bar critical threshold (%) */
   "status.criticalThreshold": number;
   /** Status bar scope */
   "status.scope": "primary" | "all";
+  /** Quota pool IDs to hide from the status bar and tooltip */
+  "status.hiddenPools": string[];
 
   // ===== Context Settings =====
   /** Context window usage percentage that triggers the once-per-conversation warning */

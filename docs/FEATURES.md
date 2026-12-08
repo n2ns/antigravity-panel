@@ -10,7 +10,7 @@
 - Visual quota display grouped by provider-defined quota pools (Gemini, Claude, etc.)
 - Pie charts showing remaining quota percentage per pool
 - Color-coded warnings when quota runs low (warning/critical thresholds)
-- **Official Weekly Limit**: in the pool view, a `Weekly` bar under each gauge shows the pool's weekly limit and a countdown to its reset, as reported by Antigravity (the same values as the IDE's Settings → Models). The gauge shows the pool's official 5-hour limit from the same source, so a weekly limit lower than the 5-hour quota no longer replaces the gauge's percentage and countdown; servers without the 5-hour limit fall back to the pool's model rows. When Antigravity marks a pool's 5-hour limit as disabled because its weekly limit is reached, the pool gauge, status bar, and exhausted model rows show the weekly limit and its reset countdown instead of the inactive 5-hour value. The weekly bar is hidden when the Language Server does not provide the weekly limit and in the model view
+- **Official Weekly Limit**: in the pool view, a `Weekly` bar under each gauge shows the pool's weekly limit and a countdown to its reset, as reported by Antigravity (the same values as the IDE's Settings → Models). The gauge shows the pool's official 5-hour limit from the same source, so a weekly limit lower than the 5-hour quota no longer replaces the gauge's percentage and countdown; servers without the 5-hour limit fall back to the pool's model rows. When Antigravity marks a pool's 5-hour limit as disabled because its weekly limit is reached, the pool gauge, status bar, and exhausted model rows show the weekly limit and its reset countdown instead of the inactive 5-hour value. Set `tfa.dashboard.primaryQuotaWindow` to `weekly` to swap the main gauge to the weekly limit with a `5h` bar underneath. The secondary bar is hidden when the Language Server does not provide the limit and in the model view
 - Models that share a quota pool are counted together, so each gauge shows the quota its models actually share
 - Model view preserves separate **Gemini Flash** and **Gemini Pro** identities and colors even while they share one pool
 - **Gemini 4 Hydrogen**, **Gemini 4 Neon**, **Gemini 4 Carbon**, and **Gemini 4 Argon** (including their Orchestrator variants) are each shown as their own model group in model view and count against the shared **Gemini** quota pool
@@ -113,8 +113,10 @@ In Antigravity IDE the panel manages the IDE's own caches (`~/.gemini/antigravit
 ## 📱 Status Bar Integration
 
 ### Quota Display
-- Shows remaining quota percentage for active model group with concise labels (e.g., "Pro", "Flash")
-- Detailed tooltip on hover showing all active groups with full labels and reset times, plus a `Weekly` row per pool with its official weekly limit
+- Shows remaining quota percentage for active model group with concise labels (e.g., "Pro", "Flash"), configurable via `tfa.status.quotaWindow` (`5h`, `weekly`, or `both` side-by-side; when multiple pools are visible in `both` mode, `Week` items include the pool label, and pools whose 5-hour bucket is disabled show only `Week`)
+- Detailed tooltip on hover showing all visible groups with full labels and reset times, plus a `Weekly` row per pool with its official weekly limit
+- Hide unused quota pools from both status bar text and tooltip via `tfa.status.hiddenPools` (e.g., `["non-google"]`)
+- Toggle account credits (such as Google One AI) in the status bar via `tfa.status.showCredits`
 - Multiple display styles: percentage, reset time, used, remaining
 - Color-coded status: normal (green), warning (yellow), critical (red)
 - Shows a loading indicator until the first quota data arrives
@@ -262,12 +264,16 @@ The **Restart**, **Reset**, and **Reload** buttons in the sidebar footer (Restar
 |---------|---------|-------------|
 | `tfa.status.showQuota` | `true` | Show quota in status bar |
 | `tfa.status.showCache` | `true` | Show cache size in status bar |
+| `tfa.status.showCredits` | `true` | Show account credits (e.g. Google One AI) in status bar when quota is enabled |
+| `tfa.status.quotaWindow` | `5h` | Quota window in status bar text: `5h`, `weekly`, or `both` |
 | `tfa.status.warningThreshold` | `40` | Warning threshold (%, 5-100) |
 | `tfa.status.criticalThreshold` | `20` | Critical threshold (%, 1-50, at most the warning threshold) |
 | `tfa.status.scope` | `all` | Show quotas for "all" available model groups or only the "primary" active model |
+| `tfa.status.hiddenPools` | `[]` | Quota pool IDs to hide from status bar and tooltip (e.g. `["non-google"]`) |
 | `tfa.dashboard.refreshRate` | `90` | Quota refresh interval (seconds, min 30) |
 | `tfa.dashboard.gaugeStyle` | `semi-arc` | Gauge style: semi-arc or classic-donut |
 | `tfa.dashboard.viewMode` | `groups` | Display mode: groups/models |
+| `tfa.dashboard.primaryQuotaWindow` | `5h` | Primary window on pool gauges: `5h` or `weekly` |
 | `tfa.dashboard.includeSecondaryModels` | `false` | Show GPT quota (shares pool with Claude) |
 | `tfa.dashboard.historyRange` | `90` | Usage chart time range (10-120 min) |
 | `tfa.dashboard.showUserInfoCard` | `true` | Show user info card in sidebar |

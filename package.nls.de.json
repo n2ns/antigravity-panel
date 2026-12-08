@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Karte mit lokaler 7-Tage-Verbrauchsschätzung in der Seitenleiste anzeigen",
-    "config.system.notifyOnAbnormalDrain.description": "Bei ungewöhnlichem Kontingentverbrauch warnen, wenn die IDE geschlossen oder das Fenster inaktiv ist und keine Editor-Aktivität vorliegt"
+    "config.system.notifyOnAbnormalDrain.description": "Bei ungewöhnlichem Kontingentverbrauch warnen, wenn die IDE geschlossen oder das Fenster inaktiv ist und keine Editor-Aktivität vorliegt",
+    "config.dashboard.primaryQuotaWindow.description": "Kontingentfenster für die Hauptanzeigen der Kontingentpools in der Seitenleiste (bei weekly wird darunter die 5h-Leiste angezeigt)",
+    "config.dashboard.primaryQuotaWindow.5h": "5-Stunden-Limit in der Hauptanzeige, Weekly-Leiste darunter (Standard)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Wöchentliches Limit in der Hauptanzeige, 5-Stunden-Leiste darunter",
+    "config.status.quotaWindow.description": "Wählen Sie aus, welches Kontingentfenster in der Statusleiste angezeigt wird",
+    "config.status.quotaWindow.5h": "Nur das 5-Stunden-Limit anzeigen (Standard)",
+    "config.status.quotaWindow.weekly": "Das offizielle wöchentliche Limit statt des 5-Stunden-Limits anzeigen",
+    "config.status.quotaWindow.both": "Sowohl das 5-Stunden-Limit als auch das offizielle wöchentliche Limit nebeneinander anzeigen",
+    "config.status.hiddenPools.description": "IDs der Kontingentpools, die in der Statusleiste und deren Tooltip ausgeblendet werden sollen (z. B. \"non-google\" für Claude/GPT)",
+    "config.status.showCredits.description": "Konto-Credits (wie Google One AI) in der Statusleiste anzeigen, wenn die Kontingentanzeige aktiviert ist"
 }

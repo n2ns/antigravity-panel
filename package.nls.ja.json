@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "サイドバーに 7 日間のローカル使用量推定カードを表示します",
-    "config.system.notifyOnAbnormalDrain.description": "IDE の終了中、またはウィンドウが非アクティブでエディタ操作がないときの異常なクォータ消費を警告します"
+    "config.system.notifyOnAbnormalDrain.description": "IDE の終了中、またはウィンドウが非アクティブでエディタ操作がないときの異常なクォータ消費を警告します",
+    "config.dashboard.primaryQuotaWindow.description": "サイドバーのメインプールゲージに表示するクォータ枠（weekly にすると下のバーが 5h 表示に切り替わります）",
+    "config.dashboard.primaryQuotaWindow.5h": "メインゲージに 5 時間枠、その下に Weekly バーを表示（既定）",
+    "config.dashboard.primaryQuotaWindow.weekly": "メインゲージに週間上限、その下に 5 時間バーを表示",
+    "config.status.quotaWindow.description": "ステータスバーのテキストに表示するクォータ枠を選択します",
+    "config.status.quotaWindow.5h": "5 時間上限のみ表示（既定）",
+    "config.status.quotaWindow.weekly": "5 時間上限の代わりに公式の週間上限を表示",
+    "config.status.quotaWindow.both": "5 時間上限と公式の週間上限を並べて表示",
+    "config.status.hiddenPools.description": "ステータスバーとツールチップから非表示にするクォータプール ID（例: Claude/GPT を隠す場合は \"non-google\"）",
+    "config.status.showCredits.description": "クォータ表示が有効なとき、アカウントクレジット（Google One AI など）をステータスバーに表示する"
 }

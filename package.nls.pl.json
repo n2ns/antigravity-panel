@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Pokaż na pasku bocznym kartę lokalnego oszacowania zużycia z 7 dni",
-    "config.system.notifyOnAbnormalDrain.description": "Ostrzegaj o nietypowym zużyciu limitu, gdy IDE jest zamknięte albo okno nieaktywne i brak aktywności w edytorze"
+    "config.system.notifyOnAbnormalDrain.description": "Ostrzegaj o nietypowym zużyciu limitu, gdy IDE jest zamknięte albo okno nieaktywne i brak aktywności w edytorze",
+    "config.dashboard.primaryQuotaWindow.description": "Okno limitu wyświetlane na głównych wskaźnikach puli na pasku bocznym (przy weekly dolny pasek pokazuje 5h)",
+    "config.dashboard.primaryQuotaWindow.5h": "Limit 5-godzinny na głównym wskaźniku, pasek Weekly poniżej (domyślnie)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Limit tygodniowy na głównym wskaźniku, pasek 5-godzinny poniżej",
+    "config.status.quotaWindow.description": "Wybierz okno limitu wyświetlane w tekście paska stanu",
+    "config.status.quotaWindow.5h": "Pokaż tylko limit 5-godzinny (domyślnie)",
+    "config.status.quotaWindow.weekly": "Pokaż oficjalny limit tygodniowy zamiast limitu 5-godzinnego",
+    "config.status.quotaWindow.both": "Pokaż obok siebie limit 5-godzinny i oficjalny limit tygodniowy",
+    "config.status.hiddenPools.description": "Identyfikatory pul limitów do ukrycia na pasku stanu i w podpowiedzi (np. \"non-google\", aby ukryć Claude/GPT)",
+    "config.status.showCredits.description": "Wyświetlaj kredyty konta (np. Google One AI) na pasku stanu, gdy wyświetlanie limitu jest włączone"
 }

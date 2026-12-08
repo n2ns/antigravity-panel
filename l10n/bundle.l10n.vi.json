@@ -120,5 +120,6 @@
     "Cache size: {0}": "Kích thước bộ nhớ đệm: {0}",
     "Antigravity Panel: Output channel not initialized.": "Antigravity Panel: Kênh đầu ra chưa được khởi tạo.",
     "Failed to open file: {0}": "Không thể mở tệp: {0}",
-    "Failed to create configuration file: {0}": "Không thể tạo tệp cấu hình: {0}"
+    "Failed to create configuration file: {0}": "Không thể tạo tệp cấu hình: {0}",
+    "Official 5-hour limit reported by Antigravity, shared by all models in this pool.": "Giới hạn 5 giờ chính thức do Antigravity báo cáo, dùng chung cho tất cả mô hình trong nhóm này."
 }

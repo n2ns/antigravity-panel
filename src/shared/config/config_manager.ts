@@ -61,10 +61,27 @@ export class ConfigManager {
       warningThreshold
     );
 
+    const rawPrimaryWindow = this.reader.get<unknown>("dashboard.primaryQuotaWindow", "5h");
+    const primaryQuotaWindow = rawPrimaryWindow === "weekly" ? "weekly" : "5h";
+
+    const rawStatusWindow = this.reader.get<unknown>("status.quotaWindow", "5h");
+    const statusQuotaWindow = rawStatusWindow === "weekly" || rawStatusWindow === "both" ? rawStatusWindow : "5h";
+
+    const rawHiddenPools = this.reader.get<unknown>("status.hiddenPools", []);
+    const hiddenPools = Array.isArray(rawHiddenPools)
+      ? Array.from(new Set(
+          rawHiddenPools
+            .filter((item): item is string => typeof item === "string")
+            .map(item => item.trim().toLowerCase())
+            .filter(Boolean)
+        ))
+      : [];
+
     return {
       // 1. Dashboard Settings
       "dashboard.gaugeStyle": this.reader.get<"semi-arc" | "classic-donut">("dashboard.gaugeStyle", "semi-arc"),
       "dashboard.viewMode": this.reader.get<"groups" | "models">("dashboard.viewMode", "groups"),
+      "dashboard.primaryQuotaWindow": primaryQuotaWindow,
       "dashboard.historyRange": clampNumber(this.reader.get<number>("dashboard.historyRange", 90), 90, 10, 120),
       "dashboard.refreshRate": pollingInterval,
       "dashboard.includeSecondaryModels": this.reader.get<boolean>("dashboard.includeSecondaryModels", false),
@@ -75,9 +92,12 @@ export class ConfigManager {
       // 2. Status Bar Settings
       "status.showQuota": this.reader.get<boolean>("status.showQuota", true),
       "status.showCache": this.reader.get<boolean>("status.showCache", true),
+      "status.showCredits": this.reader.get<boolean>("status.showCredits", true),
+      "status.quotaWindow": statusQuotaWindow,
       "status.warningThreshold": warningThreshold,
       "status.criticalThreshold": criticalThreshold,
       "status.scope": this.reader.get<"primary" | "all">("status.scope", "all"),
+      "status.hiddenPools": hiddenPools,
 
       // Context Settings
       "context.warningThreshold": clampNumber(this.reader.get<number>("context.warningThreshold", 80), 80, 50, 99),

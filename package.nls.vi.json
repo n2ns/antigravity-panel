@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Hiển thị thẻ ước tính mức sử dụng cục bộ 7 ngày trong thanh bên",
-    "config.system.notifyOnAbnormalDrain.description": "Cảnh báo mức tiêu hao quota bất thường khi IDE đóng hoặc cửa sổ mất tiêu điểm và không có hoạt động soạn thảo"
+    "config.system.notifyOnAbnormalDrain.description": "Cảnh báo mức tiêu hao quota bất thường khi IDE đóng hoặc cửa sổ mất tiêu điểm và không có hoạt động soạn thảo",
+    "config.dashboard.primaryQuotaWindow.description": "Khung hạn mức hiển thị trên đồng hồ chính của nhóm trong thanh bên (chọn weekly sẽ đổi thanh bên dưới thành 5h)",
+    "config.dashboard.primaryQuotaWindow.5h": "Giới hạn 5 giờ trên đồng hồ chính, thanh Weekly bên dưới (mặc định)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Giới hạn tuần trên đồng hồ chính, thanh 5 giờ bên dưới",
+    "config.status.quotaWindow.description": "Chọn khung hạn mức hiển thị trên thanh trạng thái",
+    "config.status.quotaWindow.5h": "Chỉ hiển thị giới hạn 5 giờ (mặc định)",
+    "config.status.quotaWindow.weekly": "Hiển thị giới hạn tuần chính thức thay cho giới hạn 5 giờ",
+    "config.status.quotaWindow.both": "Hiển thị đồng thời giới hạn 5 giờ và giới hạn tuần chính thức",
+    "config.status.hiddenPools.description": "ID nhóm hạn mức cần ẩn khỏi thanh trạng thái và chú giải (ví dụ: \"non-google\" để ẩn Claude/GPT)",
+    "config.status.showCredits.description": "Hiển thị tín dụng tài khoản (như Google One AI) trên thanh trạng thái khi bật hiển thị hạn mức"
 }

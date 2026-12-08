@@ -61,5 +61,14 @@
     "views.tfa.sidebar.name": "Antigravity Panel",
     "viewsContainers.tfa-sidebar.title": "Antigravity Panel",
     "config.dashboard.showWeeklyCard.description": "Show the 7-day local usage estimate card in the sidebar",
-    "config.system.notifyOnAbnormalDrain.description": "Warn when quota drains abnormally while the IDE is closed or the window is unfocused with no editor activity"
+    "config.system.notifyOnAbnormalDrain.description": "Warn when quota drains abnormally while the IDE is closed or the window is unfocused with no editor activity",
+    "config.dashboard.primaryQuotaWindow.description": "Quota window shown on the main pool gauges in the sidebar (Weekly bar swaps to 5h when set to weekly)",
+    "config.dashboard.primaryQuotaWindow.5h": "5-hour window on the main gauge, Weekly bar underneath (default)",
+    "config.dashboard.primaryQuotaWindow.weekly": "Weekly limit on the main gauge, 5-hour bar underneath",
+    "config.status.quotaWindow.description": "Choose which quota window to display in the status bar text",
+    "config.status.quotaWindow.5h": "Show the 5-hour limit only (default)",
+    "config.status.quotaWindow.weekly": "Show the official weekly limit instead of the 5-hour limit",
+    "config.status.quotaWindow.both": "Show both the 5-hour limit and the official weekly limit side-by-side",
+    "config.status.hiddenPools.description": "Quota pool IDs to hide from the status bar and its tooltip (for example, \"non-google\" to hide Claude/GPT)",
+    "config.status.showCredits.description": "Display account credits (such as Google One AI) in the status bar when quota display is enabled"
 }
