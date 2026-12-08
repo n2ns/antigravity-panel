@@ -12,6 +12,7 @@ import * as path from 'path';
 import { StringDecoder } from 'string_decoder';
 import { promisify } from 'util';
 import { infoLog, errorLog } from './shared/utils/logger';
+import { isLocalOrPrivateHost } from './shared/utils/http_client';
 
 const execFileAsync = promisify(execFile);
 
@@ -288,10 +289,9 @@ export function parseLLMResponse(response: LLMResponse): { success: boolean; mes
 
 export type LLMApiFormat = 'ollama-generate' | 'ollama-chat' | 'anthropic' | 'openai';
 
-const LOCAL_ENDPOINT_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
-
 /**
- * Returns true only when the endpoint is a valid http(s) URL targeting a loopback host.
+ * Returns true only when the endpoint is a valid http(s) URL targeting a loopback
+ * or RFC 1918 private network host.
  * Exported for testing
  */
 export function isLocalEndpointUrl(endpoint: string): boolean {
@@ -300,7 +300,7 @@ export function isLocalEndpointUrl(endpoint: string): boolean {
         if (url.protocol !== 'http:' && url.protocol !== 'https:') {
             return false;
         }
-        return LOCAL_ENDPOINT_HOSTS.has(url.hostname.toLowerCase());
+        return isLocalOrPrivateHost(url.hostname);
     } catch {
         return false;
     }
@@ -357,7 +357,7 @@ export async function callLLMApi(
         if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
             return { success: false, error: 'LLM endpoint must use HTTP or HTTPS' };
         }
-        const isLocal = LOCAL_ENDPOINT_HOSTS.has(parsedUrl.hostname.toLowerCase());
+        const isLocal = isLocalOrPrivateHost(parsedUrl.hostname);
         if (!isLocal && parsedUrl.protocol !== 'https:') {
             return { success: false, error: 'Remote LLM endpoints must use HTTPS' };
         }
@@ -368,7 +368,7 @@ export async function callLLMApi(
             'content-type': 'application/json'
         };
 
-        // Add API key only for remote endpoints (prevents leaking stored cloud keys to localhost)
+        // Add API key only for remote endpoints (prevents leaking stored cloud keys to local/private hosts)
         if (apiKey && !isLocal) {
             if (format === 'anthropic') {
                 headers['x-api-key'] = apiKey;

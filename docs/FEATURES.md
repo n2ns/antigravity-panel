@@ -13,8 +13,7 @@
 - **Official Weekly Limit**: in the pool view, a `Weekly` bar under each gauge shows the pool's weekly limit and a countdown to its reset, as reported by Antigravity (the same values as the IDE's Settings → Models). The gauge shows the pool's official 5-hour limit from the same source, so a weekly limit lower than the 5-hour quota no longer replaces the gauge's percentage and countdown; servers without the 5-hour limit fall back to the pool's model rows. The weekly bar is hidden when the Language Server does not provide the weekly limit and in the model view
 - Models that share a quota pool are counted together, so each gauge shows the quota its models actually share
 - Model view preserves separate **Gemini Flash** and **Gemini Pro** identities and colors even while they share one pool
-- **Gemini 4 Hydrogen** is shown as its own model group and counts against the Gemini pool
-- **Gemini 4 Argon** gets its own gauge on plans with a separate Argon quota; without Argon access no gauge is shown
+- **Gemini 4 Hydrogen**, **Gemini 4 Neon**, **Gemini 4 Carbon**, and **Gemini 4 Argon** (including their Orchestrator variants) are each shown as their own model group in model view and count against the shared **Gemini** quota pool
 - Models that match no configured group are shown in an **Other** group and counted in the Claude (non-Google) pool, never in the Gemini pool
 - **Gauge Styles** (`tfa.dashboard.gaugeStyle`):
   - **Semi-Arc**: A modern, 210-degree industrial precision instrument style (Default).
@@ -199,7 +198,7 @@ In a multi-root workspace the repository is taken from the folder of the active 
 ### Choosing a Model
 - `tfa.commitMessageClaude.endpoint` selects the request format by its path: Ollama `/api/generate` or `/api/chat` (the default is a local Ollama), Anthropic `/v1/messages`, otherwise an OpenAI-compatible chat endpoint
 - `tfa.commitMessageClaude.model` names the model on that endpoint
-- Remote endpoints need an API key: run **Set Anthropic API Key** (for Claude, get one from the [Anthropic Console](https://console.anthropic.com/)). The key is kept in the IDE's secret storage, never in settings files; local endpoints need no key
+- Remote endpoints must use HTTPS and require an API key: run **Set Anthropic API Key** (for Claude, get one from the [Anthropic Console](https://console.anthropic.com/)). The key is kept in the IDE's secret storage, never in settings files; local loopback and RFC 1918 private-network endpoints allow HTTP, need no key, and never receive stored cloud API keys
 - `tfa.commitMessageClaude.maxDiffChars` limits how much of the staged diff is sent (default 80,000 characters)
 - `tfa.commitMessageClaude.format` picks Conventional Commits or a simple style
 
@@ -277,19 +276,19 @@ The **Restart**, **Reset**, and **Reload** buttons in the sidebar footer (Restar
 | `tfa.dashboard.showWeeklyCard` | `true` | Show the 7-day local usage estimate card |
 | `tfa.context.warningThreshold` | `80` | Context window usage (%, 50-99) at which a conversation triggers a warning |
 | `tfa.cache.scanInterval` | `120` | Cache check interval (seconds, 30-600) |
-| `tfa.cache.warningSize` | `500` | Cache warning threshold (MB, min 100) |
+| `tfa.cache.warningSize` | `500` | Cache warning threshold (MB, min 100, application scope) |
 | `tfa.cache.hideEmptyFolders` | `false` | Hide empty folders in tree views |
-| `tfa.cache.autoClean` | `false` | Auto-clean cache |
-| `tfa.cache.autoCleanKeepCount` | `5` | Number of most recently active tasks to keep when cleaning (integer, 1-50) |
-| `tfa.system.serverHost` | `127.0.0.1` | ⚠️ Advanced: Language Server hostname for quota metrics; in WSL, a server that answers only on the Windows host IP is reached there automatically |
-| `tfa.system.apiPath` | `/exa.language_server_pb.LanguageServerService/GetUserStatus` | ⚠️ Advanced: API path for quota metrics |
+| `tfa.cache.autoClean` | `false` | Auto-clean cache (application scope) |
+| `tfa.cache.autoCleanKeepCount` | `5` | Number of most recently active tasks to keep when cleaning (integer, 1-50, application scope) |
+| `tfa.system.serverHost` | `127.0.0.1` | ⚠️ Advanced: Language Server hostname for quota metrics; in WSL, a server that answers only on the Windows host IP is reached there automatically (application scope) |
+| `tfa.system.apiPath` | `/exa.language_server_pb.LanguageServerService/GetUserStatus` | ⚠️ Advanced: API path for quota metrics (application scope) |
 | `tfa.system.debugMode` | `false` | Enable debug logging |
 | `tfa.system.autoAccept` | `false` | Enable hands-free acceptance of Agent steps and file edits (application scope) |
 | `tfa.system.autoAcceptTerminal` | `false` | Also approve terminal commands, only via CDP Run clicks (application scope) |
 | `tfa.system.autoAcceptInterval` | `800` | Auto-Accept polling interval in milliseconds (200-5000) |
 | `tfa.system.notifyOnQuotaReset` | `true` | Notify when a quota reset is detected |
 | `tfa.system.notifyOnAbnormalDrain` | `true` | Warn when quota drains while the IDE is closed or the window is unfocused with no editor activity |
-| `tfa.commitMessageClaude.endpoint` | `http://localhost:11434/api/generate` | Commit message LLM endpoint; the request format follows the path: Ollama `/api/generate` or `/api/chat`, Anthropic `/v1/messages`, otherwise OpenAI-compatible |
+| `tfa.commitMessageClaude.endpoint` | `http://localhost:11434/api/generate` | Commit message LLM endpoint; the request format follows the path: Ollama `/api/generate` or `/api/chat`, Anthropic `/v1/messages`, otherwise OpenAI-compatible (application scope) |
 | `tfa.commitMessageClaude.model` | `llama3.2` | Commit message model name |
 | `tfa.commitMessageClaude.maxDiffChars` | `80000` | Max staged diff characters sent to the LLM endpoint |
 | `tfa.commitMessageClaude.format` | `conventional` | Commit message format |

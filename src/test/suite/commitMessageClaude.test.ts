@@ -268,11 +268,16 @@ suite('Commit Message Claude Test Suite', () => {
     });
 
     suite('isLocalEndpointUrl', () => {
-        test('accepts loopback http(s) URLs and rejects remote or spoofed URLs', () => {
+        test('accepts loopback and RFC 1918 http(s) URLs and rejects remote or spoofed URLs', () => {
             assert.strictEqual(isLocalEndpointUrl('http://localhost:11434/api/generate'), true);
             assert.strictEqual(isLocalEndpointUrl('http://127.0.0.1:8080/v1/chat/completions'), true);
             assert.strictEqual(isLocalEndpointUrl('http://[::1]:11434/api/generate'), true);
+            assert.strictEqual(isLocalEndpointUrl('http://192.168.1.10:11434/api/generate'), true);
+            assert.strictEqual(isLocalEndpointUrl('http://10.0.0.5:11434/api/generate'), true);
+            assert.strictEqual(isLocalEndpointUrl('http://172.16.0.2:11434/api/generate'), true);
 
+            assert.strictEqual(isLocalEndpointUrl('http://8.8.8.8:11434/api/generate'), false);
+            assert.strictEqual(isLocalEndpointUrl('http://172.32.0.1:11434/api/generate'), false);
             assert.strictEqual(isLocalEndpointUrl('https://attacker.example/?localhost'), false);
             assert.strictEqual(isLocalEndpointUrl('https://localhost.attacker.example/api'), false);
             assert.strictEqual(isLocalEndpointUrl('file:///localhost/etc/passwd'), false);
@@ -350,6 +355,16 @@ suite('Commit Message Claude Test Suite', () => {
         test('does not send stored API key to local endpoints', async () => {
             stubFetch({ response: 'feat: local' });
             const result = await callLLMApi('p', 'llama3.2', 'sk-ant-secret', 'http://localhost:11434/api/generate');
+
+            assert.strictEqual(result.success, true);
+            const headers = calls[0].init.headers as Record<string, string>;
+            assert.strictEqual(headers['authorization'], undefined);
+            assert.strictEqual(headers['x-api-key'], undefined);
+        });
+
+        test('allows HTTP without sending stored API key for RFC 1918 private-network endpoints', async () => {
+            stubFetch({ response: 'feat: lan' });
+            const result = await callLLMApi('p', 'llama3.2', 'sk-ant-secret', 'http://192.168.1.10:11434/api/generate');
 
             assert.strictEqual(result.success, true);
             const headers = calls[0].init.headers as Record<string, string>;

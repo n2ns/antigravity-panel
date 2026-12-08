@@ -68,7 +68,7 @@ export function formatExecOutcome(
 // Hide sensitive tokens, workspace paths, and OS usernames so diagnostic output is safe for a public issue
 export function sanitizeDiagnostics(text: string): string {
   return text
-    .replace(/(--csrf_token(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
+    .replace(/(--(?:extension_server_)?csrf_token(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
     .replace(/(--(?:workspace_id|add-dir)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
     .replace(/([A-Za-z]:\\Users\\)([^\\\s"']+)/gi, "$1***")
     .replace(/(\/(?:Users|home)\/)([^/\s"']+)/g, "$1***");
