@@ -179,8 +179,8 @@ export interface WebviewStateUpdate {
   weekly?: WeeklyUsageData | null;
   /** null = no current conversation or no data */
   context?: ContextViewData | null;
-  user?: UserInfoData;
-  tokenUsage?: TokenUsageData;
+  user?: UserInfoData | null;
+  tokenUsage?: TokenUsageData | null;
   tasks?: BackendTreeSectionState;
   contexts?: BackendTreeSectionState;
   connectionStatus?: ConnectionStatus;

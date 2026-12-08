@@ -69,18 +69,18 @@ export function getWslHostIp(resolvReader?: () => string): string | null {
     try {
         const reader = resolvReader || (() => fs.readFileSync('/etc/resolv.conf', 'utf8'));
         const resolvConf = reader();
-        const match = resolvConf.match(/^nameserver\s+([0-9.]+)/m);
-        const nameserver = match ? match[1] : null;
 
         // 10.255.255.254 is the DNS resolver address in WSL2 Mirrored Networking Mode,
         // NOT a valid Host IP for connecting to Windows services.
         // In mirrored mode, 127.0.0.1 directly routes to the Windows loopback adapter.
         // See: https://learn.microsoft.com/en-us/windows/wsl/networking#mirrored-mode-networking
-        if (!nameserver || nameserver === '10.255.255.254' || !isPrivateIpv4(nameserver)) {
-            return null;
+        for (const match of resolvConf.matchAll(/^nameserver\s+(\S+)/gm)) {
+            const candidate = match[1];
+            if (candidate !== '10.255.255.254' && isPrivateIpv4(candidate)) {
+                return candidate;
+            }
         }
-
-        return nameserver;
+        return null;
     } catch {
         return null;
     }

@@ -296,12 +296,16 @@ export class QuotaService implements IQuotaService {
         }
 
         // Extract user subscription info
-        const userInfo: UserInfo | undefined = userStatus.name || userTier ? {
-            name: userStatus.name,
-            email: userStatus.email,
-            tier: userTier?.name || planInfo?.teamsTier,
-            planName: planInfo?.planName,
-        } : undefined;
+        const tier = userTier?.name || planInfo?.teamsTier;
+        const userInfo: UserInfo | undefined =
+            userStatus.name || userStatus.email || tier || planInfo?.planName
+                ? {
+                    name: userStatus.name,
+                    email: userStatus.email,
+                    tier,
+                    planName: planInfo?.planName,
+                }
+                : undefined;
 
         const rawModels = userStatus.cascadeModelConfigData?.clientModelConfigs || [];
         const models: ModelQuotaInfo[] = rawModels

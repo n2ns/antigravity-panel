@@ -93,6 +93,7 @@ graph TD
     end
     subgraph Model["Model (src/model, src/shared)"]
         QS[QuotaService]
+        CTX[ContextService]
         CS[CacheService]
         SS[StorageService]
         AS[AutomationService]
@@ -104,15 +105,17 @@ graph TD
     SP -->|onStateChange, onQuotaChange,<br/>onCacheChange, onTreeChange| VM
     SB -->|onStateChange, onQuotaChange,<br/>onCacheChange| VM
     VM -->|IQuotaService| QS
+    VM -->|IContextService| CTX
     VM -->|ICacheService| CS
     VM -->|IStorageService| SS
     VM -->|IAutomationService| AS
     CN -->|createDetector| PF
     CN -->|setServerInfo| QS
+    CN -->|setServerInfo| CTX
     CN -->|setStatus, refreshQuota| VM
 ```
 
-`extension.ts` is the composition root. `AppViewModel` receives the four services through their interfaces; `ConnectionService` is not injected into the ViewModel but drives it through callbacks.
+`extension.ts` is the composition root. `AppViewModel` receives the five services through their interfaces; `ConnectionService` is not injected into the ViewModel but drives it through callbacks.
 
 ### Model
 
@@ -140,12 +143,12 @@ It emits four `vscode.EventEmitter` events: `onStateChange(AppState)`, `onQuotaC
 
 Aggregation rules worth knowing before touching the file:
 
-- A pool's displayed remaining percentage and reset time come from the lowest-remaining model mapped to that pool (`getMinModelForPool`); a model whose `timeUntilReset` is `Ready` is shown as 100%.
+- A pool's displayed remaining percentage and reset time prefer its official 5-hour bucket (`fiveHourLimits` from `RetrieveUserQuotaSummary`), falling back to the lowest-remaining model mapped to that pool (`getMinModelForPool`), or to its weekly limit when the server marks the 5-hour bucket as disabled (`fiveHourDisabled`); a model or bucket whose `timeUntilReset` is `Ready` is shown as 100%.
 - The active group is the pool with the largest drop since the previous snapshot above `ACTIVE_GROUP_THRESHOLD` (0.1 pp).
 - Every snapshot is recorded as a history point; an increase above 0.1 pp marks a reset for that pool. Chart buckets, prediction (`usageRate`, `runway`) and the 7-day card are computed from `StorageService` history, not from the server.
 - Refreshes are versioned (`_quotaRefreshVersion`) and serialized (`_quotaUpdateQueue`); a stale refresh never overwrites a newer one.
 - Notifications (low quota, quota reset, abnormal drain) are gated by `tfa.*` settings and a 30-minute cooldown per key.
-- Context notifications are tracked per conversation (`_contextSeen`): the first observation of a conversation only records its usage and `checkpointIndex`; a later observation warns when usage crosses `tfa.context.warningThreshold`, and announces a compression when `checkpointIndex` changed (the card then shows `compressedAt`). `getSidebarData().context` is the display form (`ContextViewData`) or null.
+- Context notifications are tracked per conversation (`_contextSeen`): the first observation of a conversation only records its usage and `checkpointIndex`; a later observation warns when usage crosses `tfa.context.warningThreshold`, and announces a compression when `checkpointIndex` increases (the card then shows `compressedAt`). `getSidebarData().context` is the display form (`ContextViewData`) or null.
 
 ### View
 
@@ -191,7 +194,7 @@ Files that import `vscode` today (verified with grep): `extension.ts`, `commitMe
 
 `activate()` in [extension.ts](../src/extension.ts) runs in phases:
 
-1. Phase 0: `initLogger(context)` creates the output channel and logs the IDE identity (`vscode.env.appName`, `product.json` fields, `remoteName`). Then the agy CLI token is read from `globalState` (`tfa.agyCliCsrfToken`, a random UUID created once; the write is not awaited) and injected into integrated terminals as `ANTIGRAVITY_SERVER_CSRF_TOKEN` through `context.environmentVariableCollection`; every `ProcessFinder` is created with it.
+1. Phase 0: `initLogger(context)` creates the output channel and logs the IDE identity (`vscode.env.appName`, `product.json` fields, `remoteName`). Outside Antigravity IDE (`!isAntigravityApp(vscode.env.appName)`), the agy CLI token is read from `globalState` (`tfa.agyCliCsrfToken`, a random UUID created once; the write is not awaited) and injected into integrated terminals as `ANTIGRAVITY_SERVER_CSRF_TOKEN` through `context.environmentVariableCollection` so standalone `agy` CLI sessions stay accessible; inside Antigravity IDE that environment entry is removed so terminals stay clean. Every `ProcessFinder` is created with the token when set.
 2. Phase 1: all `tfa.*` commands are registered before any service exists. The handlers close over mutable `let` bindings (`appViewModel`, `configManager`, ...) and null-guard them, so a Phase 2 failure yields a "still initializing" message instead of "command not found". Commands: `openPanel`, `refreshQuota`, `restartLanguageServer`, `restartUserStatusUpdater`, `cleanCache`, `showCacheSize`, `openSettings`, `showLogs`, `showDisclaimer`, `toggleAutoAccept`, `generateCommitMessageClaude`, `setAnthropicApiKey`, `runDiagnostics`.
 3. Phase 2, inside one `try/catch`: `VscodeConfigReader` + `ConfigManager` + `setDebugMode`; `QuotaStrategyManager`, `StorageService(context.globalState)`, `CacheService`, `QuotaService`, `ContextService`, `AutomationService`; `AppViewModel`; `ConnectionService` with `MAX_BOOT_RETRY` = 7 and `BOOT_RETRY_DELAY_MS` = 5000; status `detecting`; a boot timer (`INITIAL_CONNECTION_DELAY_MS` = 50) that calls `connection.reconnect()`; `SidebarProvider` (via `registerWebviewViewProvider`) and `StatusBarManager`; `restoreFromCache()`; `refreshCache()`; then the `Scheduler`.
 4. Scheduler tasks: `refreshQuota` every `tfa.dashboard.refreshRate` seconds runs `connection.poll()`; `refreshContext` every 10 s (`CONTEXT_POLL_INTERVAL_MS`) runs `appViewModel.refreshContext()`; `checkCache` every `tfa.cache.scanInterval` seconds compares the total cache size with `tfa.cache.warningSize` and either auto-cleans (`performAutoClean`, notification at most hourly) or warns (at most hourly, timestamp kept in `StorageService`). `configReader.onConfigChange` updates both intervals and the debug flag, then calls `appViewModel.onConfigurationChanged()`.
@@ -211,7 +214,7 @@ Discovery ([process_finder.ts](../src/shared/platform/process_finder.ts)):
 - When no Antigravity IDE backend is found, `tryDetect()` tries the standalone `agy` CLI ([cli_discovery.ts](../src/shared/platform/cli_discovery.ts)). The CLI runs its Language Server inside the `agy` process with no backend arguments and no hub discovery file, and reads its CSRF token from `ANTIGRAVITY_SERVER_CSRF_TOKEN` at startup. The PID and the random HTTPS and HTTP ports come from the first lines of the newest `~/.gemini/antigravity-cli/log/cli-*.log` files; only running PIDs are kept, and the HTTPS port is probed before the HTTP port with the extension's token, so only a CLI started from an integrated terminal connects.
 - [AmbientDiscovery](../src/shared/platform/ambient_discovery.ts) is an independent last resort: it scans every process command line for `app_data_dir`, reads ports with `netstat` / `ss` / `lsof`, and probes them the same way, falling back to scanning `daemon/hub_*.json` files when process listing yields no usable connection; it does not filter by workspace id.
 
-HTTP ([http_client.ts](../src/shared/utils/http_client.ts)): `httpRequest` tries HTTPS first (`rejectUnauthorized: false`, `agent: false`, loopback only) and falls back to HTTP when `allowFallback` is set (the default). A successful fallback is cached per `host:port` in a module-level `Map`, so later requests go straight to HTTP; `clearProtocolCache()` resets it in tests. A non-JSON body with status 400 or higher resolves as `{ error }` data; other parse failures reject. Default timeout 5000 ms; `QuotaService` passes 12000.
+HTTP ([http_client.ts](../src/shared/utils/http_client.ts)): `httpRequest` tries HTTPS first (`rejectUnauthorized: false`, `agent: false`, loopback and RFC 1918 private IPv4 addresses only) and falls back to HTTP when `allowFallback` is set (the default); non-local hosts always require verified HTTPS and never downgrade to HTTP. A successful fallback is cached per `host:port` in a module-level `Map`, so later requests go straight to HTTP; `clearProtocolCache()` resets it in tests. A non-JSON body with status 400 or higher resolves as `{ error }` data; other parse failures reject. Default timeout 5000 ms; `QuotaService` passes 12000.
 
 Reconnection ([connection.service.ts](../src/model/services/connection.service.ts); defaults in the constructor, overrides in `extension.ts`):
 
@@ -229,7 +232,7 @@ Reconnection ([connection.service.ts](../src/model/services/connection.service.t
 
 ## Cross-cutting utilities
 
-- [Scheduler](../src/shared/utils/scheduler.ts): named `setInterval` tasks with an overlap guard (a slow run is never started twice), `updateInterval` restarts a running task, `dispose` stops all. Used by `extension.ts` (two tasks) and `AutomationService` (one).
+- [Scheduler](../src/shared/utils/scheduler.ts): named `setInterval` tasks with an overlap guard (a slow run is never started twice), `updateInterval` updates the timer of a running task without re-triggering `immediate` execution, `dispose` stops all. Used by `extension.ts` (three tasks: `refreshQuota`, `refreshContext`, `checkCache`) and `AutomationService` (one).
 - [retry](../src/shared/utils/retry.ts): `retry(fn, { attempts, baseDelay, maxDelay = 30000, backoff: fixed | linear | exponential, shouldRetry, onRetry })`; returns the last result (by default `null`) when attempts run out, rethrows when the final attempt threw.
 - [logger](../src/shared/utils/logger.ts): output channel "Antigravity Panel". `infoLog`, `warnLog`, `errorLog` always write; `debugLog`, `logQuotaSnapshot`, `logQuotaParseError` only after `setDebugMode(true)` (bound to `tfa.system.debugMode`, updated live). `tfa.showLogs` reveals the channel.
 - [ConfigManager](../src/shared/config/config_manager.ts): reads the `tfa` section and returns a typed `TfaConfig` with the groups `dashboard.*`, `status.*`, `cache.*`, `system.*`, clamping `dashboard.refreshRate` and `cache.scanInterval` to at least 30 s, `system.autoAcceptInterval` to at least 200 ms, `cache.autoCleanKeepCount` to 1..50 and `dashboard.uiScale` to 0.8..2.0. `update()` delegates to the reader, which writes the Global target. The `commitMessageClaude.*` group is read directly by the commit message generator.

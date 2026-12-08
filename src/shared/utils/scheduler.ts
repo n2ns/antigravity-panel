@@ -64,6 +64,12 @@ export class Scheduler {
     this.tasks.set(task.name, task);
   }
 
+  /** Schedule the recurring timer without triggering an immediate run */
+  private scheduleTimer(task: SchedulerTask): void {
+    const timer = setInterval(() => this.executeTask(task), Math.min(task.interval, MAX_TIMER_DELAY_MS));
+    this.timers.set(task.name, timer);
+  }
+
   /**
    * Start specified task
    */
@@ -79,10 +85,7 @@ export class Scheduler {
       this.executeTask(task);
     }
 
-    // Set timer
-    const timer = setInterval(() => this.executeTask(task), Math.min(task.interval, MAX_TIMER_DELAY_MS));
-    this.timers.set(name, timer);
-
+    this.scheduleTimer(task);
     return true;
   }
 
@@ -119,10 +122,10 @@ export class Scheduler {
     if (task.interval === interval) return true;
     task.interval = interval;
 
-    // If running, restart to apply new interval
+    // If running, restart timer only to apply new interval without re-running immediate tasks
     if (this.timers.has(name)) {
       this.stop(name);
-      this.start(name);
+      this.scheduleTimer(task);
     }
 
     return true;

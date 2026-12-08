@@ -155,15 +155,21 @@ export function parseWslDistro(remoteAuthority?: string): string | null {
 export function findWslGeminiRootFromWindows(distro: string, deps: FsDeps = defaultFsDeps): string | null {
     for (const share of [`\\\\wsl.localhost\\${distro}`, `\\\\wsl$\\${distro}`]) {
         const homeBase = `${share}\\home`;
+        const rootCandidate = path.win32.join(share, "root", GEMINI_ROOT_DIR_NAME);
         let names: string[];
         try {
             names = deps.readdir(homeBase);
         } catch {
+            // /home may be missing even when /root/.gemini exists on the reachable share
+            const rootOnly = pickGeminiRoot([rootCandidate], path.win32.join, deps, [CONFIG_DIR_NAME, MCP_CONFIG_FILE_NAME]);
+            if (rootOnly) {
+                return rootOnly;
+            }
             continue;
         }
         const candidates = names.map((name) => path.win32.join(homeBase, name, GEMINI_ROOT_DIR_NAME));
         // root's home is not under /home
-        candidates.push(path.win32.join(share, "root", GEMINI_ROOT_DIR_NAME));
+        candidates.push(rootCandidate);
         return pickGeminiRoot(candidates, path.win32.join, deps, [CONFIG_DIR_NAME, MCP_CONFIG_FILE_NAME]);
     }
     return null;

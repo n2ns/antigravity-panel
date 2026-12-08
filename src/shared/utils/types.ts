@@ -281,10 +281,12 @@ export interface TfaConfig {
   "dashboard.primaryQuotaWindow": "5h" | "weekly";
   /** History chart display time range (minutes), default 90 */
   "dashboard.historyRange": number;
-  /** Polling interval (seconds), minimum value 60 */
+  /** Polling interval (seconds), minimum value 30 */
   "dashboard.refreshRate": number;
   /** Whether to show GPT quota (GPT shares quota with Claude) */
   "dashboard.includeSecondaryModels": boolean;
+  /** Whether to show the user info card in sidebar */
+  "dashboard.showUserInfoCard": boolean;
   /** Whether to show the optional Prompt/Flow credit rows */
   "dashboard.showCreditsCard": boolean;
   /** UI Scale factor (0.8 - 2.0), default 1.0 */

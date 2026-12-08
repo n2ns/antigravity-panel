@@ -405,6 +405,48 @@ suite('Commit Message Claude Test Suite', () => {
             assert.strictEqual(fileResult.success, false);
             assert.strictEqual(calls.length, 0);
         });
+
+        test('aborts fetch on timeout and returns timeout error', async () => {
+            let receivedSignal: AbortSignal | undefined;
+            globalThis.fetch = ((_url: string, init?: RequestInit) => {
+                receivedSignal = init?.signal ?? undefined;
+                return new Promise((_resolve, reject) => {
+                    receivedSignal?.addEventListener('abort', () => {
+                        reject(new Error('Aborted'));
+                    }, { once: true });
+                });
+            }) as unknown as typeof fetch;
+
+            const result = await callLLMApi('p', 'llama3.2', undefined, 'http://localhost:11434/api/generate', { timeoutMs: 25 });
+
+            assert.ok(receivedSignal, 'fetch must receive an AbortSignal');
+            assert.strictEqual(receivedSignal.aborted, true);
+            assert.strictEqual(result.success, false);
+            assert.ok(result.error?.toLowerCase().includes('timed out'), `Expected timeout message, got: ${result.error}`);
+        });
+
+        test('aborts fetch when external signal is cancelled', async () => {
+            const externalController = new AbortController();
+            let receivedSignal: AbortSignal | undefined;
+            globalThis.fetch = ((_url: string, init?: RequestInit) => {
+                receivedSignal = init?.signal ?? undefined;
+                return new Promise((_resolve, reject) => {
+                    receivedSignal?.addEventListener('abort', () => {
+                        reject(new Error('Aborted'));
+                    }, { once: true });
+                });
+            }) as unknown as typeof fetch;
+
+            setTimeout(() => externalController.abort(), 15);
+            const result = await callLLMApi('p', 'llama3.2', undefined, 'http://localhost:11434/api/generate', {
+                timeoutMs: 5000,
+                signal: externalController.signal
+            });
+
+            assert.strictEqual(receivedSignal?.aborted, true);
+            assert.strictEqual(result.success, false);
+            assert.ok(result.error?.toLowerCase().includes('cancelled'), `Expected cancelled message, got: ${result.error}`);
+        });
     });
 
     suite('getStagedDiff', () => {

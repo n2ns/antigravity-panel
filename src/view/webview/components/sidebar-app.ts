@@ -153,28 +153,42 @@ export class SidebarApp extends LitElement {
 
   private _resizeObserver: ResizeObserver | null = null;
 
+  private _syncPanelWidth(): void {
+    if (typeof document === 'undefined' || !document.body) return;
+    const width = document.body.clientWidth;
+
+    // Update button layout (single column check)
+    const actionButtons = this.querySelectorAll('.action-buttons');
+    actionButtons.forEach(btn => {
+      if (width < 220) {
+        btn.classList.add('single-column');
+      } else {
+        btn.classList.remove('single-column');
+      }
+    });
+  }
+
   private _setupResizeObserver(): void {
     // 1. Monitor Panel Width for Layout
-    const updatePanelWidth = () => {
-      const width = document.body.clientWidth;
-
-      // Update button layout (single column check)
-      const actionButtons = this.querySelectorAll('.action-buttons');
-      actionButtons.forEach(btn => {
-        if (width < 220) {
-          btn.classList.add('single-column');
-        } else {
-          btn.classList.remove('single-column');
-        }
-      });
-    };
-
-    updatePanelWidth();
-    this._resizeObserver = new ResizeObserver(() => updatePanelWidth());
+    this._syncPanelWidth();
+    this._resizeObserver = new ResizeObserver(() => this._syncPanelWidth());
     this._resizeObserver.observe(document.body);
 
     // 2. Initialize Global Tooltip Manager
     this._tooltipManager = new TooltipManager();
+  }
+
+  protected updated(changedProperties: Map<PropertyKey, unknown>): void {
+    super.updated(changedProperties);
+    this._syncPanelWidth();
+    const footer = this.querySelector('sidebar-footer') as (Element & { updateComplete?: Promise<unknown> }) | null;
+    if (footer?.updateComplete) {
+      void footer.updateComplete.then(() => {
+        if (this.isConnected) {
+          this._syncPanelWidth();
+        }
+      });
+    }
   }
 
   disconnectedCallback(): void {
@@ -244,10 +258,10 @@ export class SidebarApp extends LitElement {
     if (state.gaugeStyle) {
       this._gaugeStyle = state.gaugeStyle;
     }
-    if (state.user) {
+    if (state.user !== undefined) {
       this._user = state.user;
     }
-    if (state.tokenUsage) {
+    if (state.tokenUsage !== undefined) {
       this._tokenUsage = state.tokenUsage;
     }
     if (state.showUserInfoCard !== undefined) {

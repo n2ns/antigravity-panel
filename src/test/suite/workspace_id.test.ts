@@ -123,5 +123,18 @@ suite("Workspace ID Utilities Test Suite", () => {
       workspaceId.normalizeWindowsPath("C:\\_foo"),
       "file_c_3A_foo",
     );
+    // Trailing special characters should not leave trailing underscores
+    assert.strictEqual(
+      workspaceId.normalizeWindowsPath("C:\\Users\\foo."),
+      "file_c_3A_Users_foo",
+    );
+    assert.strictEqual(
+      workspaceId.normalizeWindowsPath("C:\\Users\\foo--"),
+      "file_c_3A_Users_foo",
+    );
+    assert.strictEqual(
+      workspaceId.normalizeWindowsPath("C:\\"),
+      "file_c_3A",
+    );
   });
 });

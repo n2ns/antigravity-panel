@@ -213,6 +213,17 @@ suite('Config Targets Test Suite', () => {
         );
     });
 
+    test('findWslGeminiRootFromWindows should check root home even when /home does not exist', () => {
+        const deps = fakeFs(
+            {},
+            ['\\\\wsl.localhost\\Ubuntu\\root\\.gemini']
+        );
+        assert.strictEqual(
+            findWslGeminiRootFromWindows('Ubuntu', deps),
+            '\\\\wsl.localhost\\Ubuntu\\root\\.gemini'
+        );
+    });
+
     test('resolveRulesFile should prefer 2.x config/AGENTS.md, then legacy GEMINI.md, then AGENTS.md', () => {
         const root = '/home/deploy/.gemini';
         const all = fakeFs({}, [

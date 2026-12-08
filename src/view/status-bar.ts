@@ -197,6 +197,9 @@ export class StatusBarManager implements vscode.Disposable {
         if (tooltipRows.length > 0) {
             const md = new vscode.MarkdownString();
             md.supportThemeIcons = true;
+            if (quotaLoading) {
+                md.appendMarkdown('Antigravity Panel: Detecting...\n\n');
+            }
             // Hidden header row (required for markdown table) + spacer column
             md.appendMarkdown('|  |  |  |  |\n');
             md.appendMarkdown('|:--|--:|:--:|:--|\n');

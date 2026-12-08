@@ -104,6 +104,67 @@ suite('Webview State Test Suite', () => {
             assert.strictEqual(selOut.afterCollapse, '/t1/a.md');
             assert.strictEqual(selOut.afterFileDelete, null, 'Deleting selected file must clear _selectedFilePath');
             assert.strictEqual(selOut.afterFolderDelete, null, 'Deleting parent folder must clear _selectedFilePath');
+
+            // #21 & #25 reproduction:
+            // #21: narrow sidebar updated() waits for sidebar-footer updateComplete and syncs .single-column
+            // #25: _applyState clears _user and _tokenUsage when explicitly null
+            const batch4Script = `
+                const classes = new Set();
+                const actionBtnRow = {
+                    classList: {
+                        add: (c) => classes.add(c),
+                        remove: (c) => classes.delete(c)
+                    }
+                };
+                global.window = {};
+                global.acquireVsCodeApi = () => ({ postMessage() {}, getState() { return undefined; }, setState() {} });
+                const { SidebarApp } = require(${JSON.stringify(outputPath)});
+                global.document = { body: { clientWidth: 180 } };
+                const s = new SidebarApp();
+                s.isConnected = true;
+                s.querySelectorAll = (sel) => sel === '.action-buttons' ? [actionBtnRow] : [];
+                let resolveFooter;
+                const footerUpdate = new Promise(r => { resolveFooter = r; });
+                s.querySelector = (sel) => sel === 'sidebar-footer' ? { updateComplete: footerUpdate } : null;
+
+                s.updated(new Map());
+                const beforeFooterDone = classes.has('single-column');
+                // Simulate async footer render populating .action-buttons later
+                classes.clear();
+                resolveFooter();
+                footerUpdate.then(() => {
+                    const afterNarrowFooterDone = classes.has('single-column');
+                    global.document.body.clientWidth = 260;
+                    s.updated(new Map());
+                    const afterWide = classes.has('single-column');
+
+                    s._handleMessage({ data: { type: 'update', payload: {
+                        user: { email: 'u@example.com', tier: 'Pro' },
+                        tokenUsage: { formatted: { promptAvailable: '10', promptMonthly: '100', flowAvailable: '0', flowMonthly: '0' } }
+                    } } });
+                    const hadUser = s._user !== null;
+                    const hadToken = s._tokenUsage !== null;
+                    s._handleMessage({ data: { type: 'update', payload: { user: null, tokenUsage: null } } });
+
+                    process.stdout.write(JSON.stringify({
+                        beforeFooterDone,
+                        afterNarrowFooterDone,
+                        afterWide,
+                        hadUser,
+                        hadToken,
+                        clearedUser: s._user,
+                        clearedToken: s._tokenUsage
+                    }));
+                });
+            `;
+            const b4Out = JSON.parse(execFileSync(process.execPath, ['-e', batch4Script], { encoding: 'utf8' }));
+            assert.strictEqual(b4Out.beforeFooterDone, true);
+            assert.strictEqual(b4Out.afterNarrowFooterDone, true, 'Narrow sidebar must add single-column after footer updateComplete');
+            assert.strictEqual(b4Out.afterWide, false, 'Wide sidebar must remove single-column');
+            assert.strictEqual(b4Out.hadUser, true);
+            assert.strictEqual(b4Out.hadToken, true);
+            assert.strictEqual(b4Out.clearedUser, null, 'Explicit null user update must clear stale _user');
+            assert.strictEqual(b4Out.clearedToken, null, 'Explicit null tokenUsage update must clear stale _tokenUsage');
         } finally {
             fs.unlinkSync(outputPath);
         }

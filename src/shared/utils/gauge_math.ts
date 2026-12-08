@@ -31,9 +31,8 @@ export function getArcPath(params: ArcParams): string {
     const sweep = Math.abs(endAngle - startAngle);
     const largeArcFlag = sweep > 180 ? 1 : 0;
 
-    // Sweep flag: 0 for counter-clockwise, 1 for clockwise
-    // In our case (195 -> -15), it is clockwise sweep
-    const sweepFlag = 1;
+    // Sweep flag: 0 for counter-clockwise (increasing math angle), 1 for clockwise (decreasing math angle)
+    const sweepFlag = endAngle < startAngle ? 1 : 0;
 
     return `M ${startX.toFixed(2)} ${startY.toFixed(2)} A ${radius} ${radius} 0 ${largeArcFlag} ${sweepFlag} ${endX.toFixed(2)} ${endY.toFixed(2)}`;
 }

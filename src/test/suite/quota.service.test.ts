@@ -491,6 +491,25 @@ suite('QuotaService Test Suite', () => {
             }
         });
     });
+
+    test('should preserve userInfo when only email or teamsTier is present without name/userTier', async () => {
+        service.mockResponse = {
+            userStatus: {
+                email: 'only-email@example.com',
+                planStatus: {
+                    planInfo: { teamsTier: 'TEAMS_PRO', planName: 'Pro Plan' }
+                },
+                cascadeModelConfigData: { clientModelConfigs: [] }
+            }
+        };
+
+        const snapshot = await service.fetchQuota();
+
+        assert.ok(snapshot?.userInfo, 'userInfo must not be dropped when name and userTier are absent');
+        assert.strictEqual(snapshot!.userInfo!.email, 'only-email@example.com');
+        assert.strictEqual(snapshot!.userInfo!.tier, 'TEAMS_PRO');
+        assert.strictEqual(snapshot!.userInfo!.planName, 'Pro Plan');
+    });
 });
 
 suite('QuotaService request host', () => {

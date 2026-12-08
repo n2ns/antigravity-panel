@@ -337,6 +337,9 @@ export function detectApiFormat(endpoint: string): LLMApiFormat {
     }
 }
 
+/** Default timeout for LLM API requests (ms) */
+const LLM_REQUEST_TIMEOUT_MS = 60_000;
+
 /**
  * Call LLM API (supports configurable endpoint)
  * Exported for testing
@@ -345,8 +348,28 @@ export async function callLLMApi(
     prompt: string,
     model: string,
     apiKey: string | undefined,
-    endpoint: string
+    endpoint: string,
+    options?: { timeoutMs?: number; signal?: AbortSignal }
 ): Promise<{ success: boolean; message?: string; error?: string }> {
+    if (options?.signal?.aborted) {
+        return { success: false, error: 'Request cancelled' };
+    }
+    const timeoutMs = options?.timeoutMs ?? LLM_REQUEST_TIMEOUT_MS;
+    const controller = new AbortController();
+    let timedOut = false;
+    let cancelled = false;
+    const onExternalAbort = () => {
+        cancelled = true;
+        controller.abort();
+    };
+    options?.signal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timeoutHandle = timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, timeoutMs)
+        : undefined;
+
     try {
         let parsedUrl: URL;
         try {
@@ -414,7 +437,8 @@ export async function callLLMApi(
         const response = await fetch(endpoint, {
             method: 'POST',
             headers,
-            body
+            body,
+            signal: controller.signal
         });
 
         if (!response.ok) {
@@ -436,8 +460,19 @@ export async function callLLMApi(
         const data = await response.json() as LLMResponse;
         return parseLLMResponse(data);
     } catch (e: unknown) {
+        if (cancelled) {
+            return { success: false, error: 'Request cancelled' };
+        }
+        if (timedOut) {
+            return { success: false, error: `Request timed out after ${Math.max(1, Math.round(timeoutMs / 1000))}s` };
+        }
         const errorMessage = e instanceof Error ? e.message : String(e);
         return { success: false, error: errorMessage || 'Unknown error occurred' };
+    } finally {
+        if (timeoutHandle !== undefined) {
+            clearTimeout(timeoutHandle);
+        }
+        options?.signal?.removeEventListener('abort', onExternalAbort);
     }
 }
 
@@ -555,8 +590,10 @@ export async function generateCommitMessageCommand(context: vscode.ExtensionCont
     await vscode.window.withProgress({
         location: vscode.ProgressLocation.Notification,
         title: vscode.l10n.t('Generating commit message...'),
-        cancellable: false
-    }, async () => {
+        cancellable: true
+    }, async (_progress, token) => {
+        const abortController = new AbortController();
+        const cancelDisp = token.onCancellationRequested(() => abortController.abort());
         try {
             // Verify git repo
             const gitCheck = await verifyGitRepo(workspaceRoot);
@@ -579,12 +616,15 @@ export async function generateCommitMessageCommand(context: vscode.ExtensionCont
                 getRepoName(workspaceRoot)
             ]);
 
+            if (token.isCancellationRequested) return;
+
             // Build prompt
             const prompt = buildClaudePrompt(diffResult.diff, diffResult.stat, recentCommits, repoName, format);
             infoLog(`Calling LLM API: endpoint=${endpoint}, model=${model}, diff truncated=${diffResult.truncated}`);
 
             // Call API
-            const result = await callLLMApi(prompt, model, apiKey, endpoint);
+            const result = await callLLMApi(prompt, model, apiKey, endpoint, { signal: abortController.signal });
+            if (token.isCancellationRequested) return;
 
             if (!result.success) {
                 vscode.window.showErrorMessage(vscode.l10n.t('LLM API error: {0}', result.error || 'Unknown error'));
@@ -606,6 +646,8 @@ export async function generateCommitMessageCommand(context: vscode.ExtensionCont
             errorLog('Generate commit message failed', e);
             const errorMessage = e instanceof Error ? e.message : String(e);
             vscode.window.showErrorMessage(vscode.l10n.t('Failed to generate commit message: {0}', errorMessage));
+        } finally {
+            cancelDisp.dispose();
         }
     });
 }

@@ -169,4 +169,32 @@ suite('Scheduler Test Suite', () => {
         assert.strictEqual(scheduler.stop('valid-task'), true);
         scheduler.dispose();
     });
+
+    test('updateInterval does not trigger an extra immediate execution for immediate: true tasks', async () => {
+        const clock = sinon.useFakeTimers();
+        let runs = 0;
+        try {
+            scheduler.register({
+                name: 'imm-update-task',
+                interval: 1000,
+                immediate: true,
+                execute: () => { runs++; }
+            });
+            scheduler.start('imm-update-task');
+            await clock.tickAsync(10);
+            assert.strictEqual(runs, 1, 'initial start should run immediate task once');
+
+            assert.strictEqual(scheduler.updateInterval('imm-update-task', 2000), true);
+            await clock.tickAsync(0);
+            assert.strictEqual(runs, 1, 'updateInterval must not trigger an extra immediate run');
+
+            await clock.tickAsync(1999);
+            assert.strictEqual(runs, 1);
+            await clock.tickAsync(1);
+            assert.strictEqual(runs, 2);
+        } finally {
+            scheduler.dispose();
+            clock.restore();
+        }
+    });
 });

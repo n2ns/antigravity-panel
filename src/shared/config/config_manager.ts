@@ -85,6 +85,7 @@ export class ConfigManager {
       "dashboard.historyRange": clampNumber(this.reader.get<number>("dashboard.historyRange", 90), 90, 10, 120),
       "dashboard.refreshRate": pollingInterval,
       "dashboard.includeSecondaryModels": this.reader.get<boolean>("dashboard.includeSecondaryModels", false),
+      "dashboard.showUserInfoCard": this.reader.get<boolean>("dashboard.showUserInfoCard", true),
       "dashboard.showCreditsCard": this.reader.get<boolean>("dashboard.showCreditsCard", false),
       "dashboard.uiScale": clampNumber(this.reader.get<number>("dashboard.uiScale", 1.0), 1.0, 0.8, 2.0),
       "dashboard.showWeeklyCard": this.reader.get<boolean>("dashboard.showWeeklyCard", true),

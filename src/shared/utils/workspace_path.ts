@@ -43,11 +43,13 @@ export function normalizeWindowsPath(fsPath: string): string {
   // This transforms %20 → _20, dots → _, hyphens → _. The server collapses
   // consecutive special characters into ONE underscore (verified live on Unix;
   // see normalizeUnixPath), so runs must not produce multiple underscores.
-  const normalizedRest = encodedSegments.replace(/[^a-zA-Z0-9]+/g, "_");
+  const normalizedRest = encodedSegments
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 
-  // Combine: file_ + driveLetter + _3A_ + rest; collapse a possible run at the
-  // template boundary (rest may start with an underscore, e.g. "C:\_foo")
-  return `file_${driveLetter}_3A_${normalizedRest}`.replace(/_+/g, "_");
+  return normalizedRest
+    ? `file_${driveLetter}_3A_${normalizedRest}`
+    : `file_${driveLetter}_3A`;
 }
 
 /**

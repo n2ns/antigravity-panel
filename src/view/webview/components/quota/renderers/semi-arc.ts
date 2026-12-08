@@ -34,7 +34,7 @@ export const renderSemiArc = ({ data, color, label }: GaugeRendererProps) => {
           />
         </svg>
         <div class="gauge-center-text">
-          <div class="gauge-value">${valueStr}<span class="gauge-unit">%</span></div>
+          <div class="gauge-value">${valueStr}${data.hasData ? html`<span class="gauge-unit">%</span>` : ''}</div>
           <div class="gauge-reset-inner">${resetTime}</div>
         </div>
       </div>

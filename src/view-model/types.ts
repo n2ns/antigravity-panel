@@ -229,8 +229,8 @@ export interface SidebarData {
     /** null = no current conversation or no data (explicit so the webview can clear it) */
     context: ContextViewData | null;
     cache: Pick<CacheViewState, 'formattedBrain' | 'formattedConversations'>;
-    user?: UserViewState;
-    tokenUsage?: TokenUsageViewState;
+    user?: UserViewState | null;
+    tokenUsage?: TokenUsageViewState | null;
     tasks: TreeSectionState;
     contexts: TreeSectionState;
     connectionStatus: ConnectionStatus;

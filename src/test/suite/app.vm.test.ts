@@ -2322,4 +2322,141 @@ suite('AppViewModel Test Suite', () => {
         assert.strictEqual(vm.getState().connectionStatus, 'connected');
         assert.strictEqual(vm.getState().failureReason, null);
     });
+
+    test('#24 observeContext only triggers compression when checkpointIndex increases, not on revert 0 -> -1', async () => {
+        const infoStub = sinon.stub(vscode.window, 'showInformationMessage').resolves(undefined);
+        let ctx: ConversationContext | null = null;
+        const customVm = new AppViewModel(
+            mockQuota,
+            mockCache,
+            mockStorage,
+            configManager,
+            strategyManager,
+            defaultMockAutomationService,
+            { setServerInfo: () => { }, fetchContext: async () => ctx }
+        );
+
+        try {
+            const makeCtx = (cp: number, subCp: number): ConversationContext => ({
+                cascadeId: 'conv-1',
+                title: 'Main',
+                stepCount: 1,
+                running: true,
+                model: 'Gemini',
+                usedTokens: 1000,
+                maxTokens: 10000,
+                checkpointIndex: cp,
+                truncated: false,
+                agents: [{
+                    cascadeId: 'sub-1',
+                    label: 'Sub',
+                    isSubagent: true,
+                    running: true,
+                    model: 'Gemini',
+                    usedTokens: 500,
+                    maxTokens: 10000,
+                    checkpointIndex: subCp,
+                    truncated: false,
+                }]
+            });
+
+            // Initial observation at checkpointIndex 0, subagent 0 (never emits notification)
+            ctx = makeCtx(0, 0);
+            await customVm.refreshContext();
+            assert.strictEqual(infoStub.callCount, 0);
+            assert.strictEqual(customVm.getSidebarData().context?.compressedAt, null);
+            assert.strictEqual(customVm.getSidebarData().context?.agents?.[0].compressedAt, null);
+
+            // Revert/edit drops checkpointIndex 0 -> -1: must NOT trigger compression
+            ctx = makeCtx(-1, -1);
+            await customVm.refreshContext();
+            assert.strictEqual(infoStub.callCount, 0, 'checkpointIndex 0 -> -1 must not fire compression notification');
+            assert.strictEqual(customVm.getSidebarData().context?.compressedAt, null);
+            assert.strictEqual(customVm.getSidebarData().context?.agents?.[0].compressedAt, null);
+
+            // Increasing -1 -> 0 DOES trigger compression
+            ctx = makeCtx(0, 0);
+            await customVm.refreshContext();
+            assert.strictEqual(infoStub.callCount, 1, 'checkpointIndex -1 -> 0 must fire compression notification');
+            assert.ok(customVm.getSidebarData().context?.compressedAt !== null);
+            assert.ok(customVm.getSidebarData().context?.agents?.[0].compressedAt !== null);
+        } finally {
+            infoStub.restore();
+            customVm.dispose();
+        }
+    });
+
+    test('#25 snapshot omitting userInfo/tokenUsage clears stale user/tokenUsage in state, storage, and sidebar data', async () => {
+        let savedUser: unknown = 'unset';
+        let savedToken: unknown = 'unset';
+        mockStorage.setLastUserInfo = async (u) => { savedUser = u; };
+        mockStorage.setLastTokenUsage = async (t) => { savedToken = t; };
+
+        let nextSnapshot: QuotaSnapshot | null = {
+            timestamp: new Date(),
+            userInfo: { email: 'a@example.com', tier: 'Pro' },
+            tokenUsage: { promptCredits: { available: 10, monthly: 100, usedPercentage: 90, remainingPercentage: 10 }, totalAvailable: 10, totalMonthly: 100, overallRemainingPercentage: 10 },
+            models: [{ modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 80, isExhausted: false, resetTime: new Date(Date.now() + 3600_000), timeUntilReset: '1h' }]
+        };
+        mockQuota.fetchQuota = async () => nextSnapshot;
+
+        await vm.refreshQuota();
+        assert.strictEqual(vm.getState().user?.email, 'a@example.com');
+        assert.ok(vm.getState().tokenUsage?.promptCredits);
+
+        // Next poll omits userInfo and tokenUsage
+        nextSnapshot = {
+            timestamp: new Date(),
+            models: [{ modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 75, isExhausted: false, resetTime: new Date(Date.now() + 3600_000), timeUntilReset: '1h' }]
+        };
+        await vm.refreshQuota();
+
+        assert.strictEqual(vm.getState().user, undefined);
+        assert.strictEqual(vm.getState().tokenUsage, undefined);
+        assert.strictEqual(savedUser, null);
+        assert.strictEqual(savedToken, null);
+        assert.strictEqual(vm.getSidebarData().user, null);
+        assert.strictEqual(vm.getSidebarData().tokenUsage, null);
+    });
+
+    test('#26 cleanCache, performAutoClean, and collapse+re-expand clear stale file caches', async () => {
+        let taskFiles = [{ name: 'old.md', path: '/brain/t1/old.md' }];
+        let contextFiles = [{ name: 'ctx1.pb', path: '/conv/c1/ctx1.pb' }];
+        let taskCalls = 0;
+        let ctxCalls = 0;
+        mockCache.getTaskFiles = async () => { taskCalls++; return taskFiles; };
+        mockCache.getContextFiles = async () => { ctxCalls++; return contextFiles; };
+        mockCache.getCacheInfo = async () => ({
+            totalSize: 100,
+            brainSize: 50,
+            conversationsSize: 50,
+            brainTasks: [{ id: 't1', label: 'Task 1', path: '/brain/t1', size: 50, createdAt: 1 }],
+            codeContexts: [{ id: 'c1', name: 'Ctx 1', path: '/conv/c1', size: 50, lastModified: 1 }]
+        });
+
+        await vm.refreshCache();
+        await vm.toggleTaskExpansion('t1');
+        await vm.toggleContextExpansion('c1');
+        assert.strictEqual(taskCalls, 1);
+        assert.strictEqual(ctxCalls, 1);
+
+        // Collapse both, update underlying files on disk, re-expand -> must reload
+        await vm.toggleTaskExpansion('t1');
+        await vm.toggleContextExpansion('c1');
+        taskFiles = [{ name: 'new.md', path: '/brain/t1/new.md' }];
+        contextFiles = [{ name: 'ctx2.pb', path: '/conv/c1/ctx2.pb' }];
+        await vm.toggleTaskExpansion('t1');
+        await vm.toggleContextExpansion('c1');
+        assert.strictEqual(taskCalls, 2);
+        assert.strictEqual(ctxCalls, 2);
+        assert.deepStrictEqual(vm.getState().tree.tasks.folders[0].files, [{ name: 'new.md', path: '/brain/t1/new.md' }]);
+        assert.deepStrictEqual(vm.getState().tree.contexts.folders[0].files, [{ name: 'ctx2.pb', path: '/conv/c1/ctx2.pb' }]);
+
+        // performAutoClean keeps folder expanded on disk, updates disk files -> must clear cache & reload
+        configReader.set('cache.autoClean', true);
+        taskFiles = [{ name: 'after-auto.md', path: '/brain/t1/after-auto.md' }];
+        mockCache.cleanCache = async () => ({ deletedCount: 1, deletedConversationCount: 0, freedBytes: 10, failedCount: 0 });
+        await vm.performAutoClean();
+        assert.deepStrictEqual(vm.getState().tree.tasks.folders[0].files, [{ name: 'after-auto.md', path: '/brain/t1/after-auto.md' }]);
+    });
 });

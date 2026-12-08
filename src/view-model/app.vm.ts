@@ -240,16 +240,16 @@ export class AppViewModel implements vscode.Disposable {
     private observeContext(context: ConversationContext): void {
         const percent = context.usedTokens / context.maxTokens * 100;
         const seen = this._contextSeen.get(context.cascadeId);
-        const compressed = seen !== undefined && seen.checkpointIndex !== context.checkpointIndex;
-        const compressedAt = compressed ? Date.now() : seen?.compressedAt ?? null;
+        const compressed = seen !== undefined && context.checkpointIndex > seen.checkpointIndex;
+        const compressedAt = compressed ? Date.now() : (context.checkpointIndex < 0 ? null : seen?.compressedAt ?? null);
         this._contextSeen.set(context.cascadeId, { percent, checkpointIndex: context.checkpointIndex, compressedAt });
 
         for (const agent of context.agents ?? []) {
             if (!(agent.maxTokens > 0)) continue;
             const agentPercent = agent.usedTokens / agent.maxTokens * 100;
             const agentSeen = this._contextSeen.get(agent.cascadeId);
-            const agentCompressed = agentSeen !== undefined && agentSeen.checkpointIndex !== agent.checkpointIndex;
-            const agentCompressedAt = agentCompressed ? Date.now() : agentSeen?.compressedAt ?? null;
+            const agentCompressed = agentSeen !== undefined && agent.checkpointIndex > agentSeen.checkpointIndex;
+            const agentCompressedAt = agentCompressed ? Date.now() : (agent.checkpointIndex < 0 ? null : agentSeen?.compressedAt ?? null);
             this._contextSeen.set(agent.cascadeId, {
                 percent: agentPercent,
                 checkpointIndex: agent.checkpointIndex,
@@ -311,6 +311,8 @@ export class AppViewModel implements vscode.Disposable {
         if (confirm !== deleteLabel) return null;
 
         const result = await this.cacheService.executeCleanPlan(plan);
+        this._taskFilesCache.clear();
+        this._contextFilesCache.clear();
         await this.refreshCache();
         if (result.failedCount > 0) {
             vscode.window.showWarningMessage(vscode.l10n.t(
@@ -334,6 +336,8 @@ export class AppViewModel implements vscode.Disposable {
         if (!config["cache.autoClean"]) return null;
 
         const result = await this.cacheService.cleanCache(this.getCleanKeepCount());
+        this._taskFilesCache.clear();
+        this._contextFilesCache.clear();
         await this.refreshCache();
         return result;
     }
@@ -463,13 +467,11 @@ export class AppViewModel implements vscode.Disposable {
     async toggleTaskExpansion(taskId: string): Promise<void> {
         if (this._expandedTasks.has(taskId)) {
             this._expandedTasks.delete(taskId);
+            this._taskFilesCache.delete(taskId);
         } else {
             this._expandedTasks.add(taskId);
-            // Optionally load files for this task if needed
-            if (!this._taskFilesCache.has(taskId)) {
-                const files = await this.cacheService.getTaskFiles(taskId);
-                this._taskFilesCache.set(taskId, files);
-            }
+            const files = await this.cacheService.getTaskFiles(taskId);
+            this._taskFilesCache.set(taskId, files);
         }
         await this.updateTaskFiles(taskId);
         this._onTreeChange.fire(this._state.tree);
@@ -478,12 +480,11 @@ export class AppViewModel implements vscode.Disposable {
     async toggleContextExpansion(contextId: string): Promise<void> {
         if (this._expandedContexts.has(contextId)) {
             this._expandedContexts.delete(contextId);
+            this._contextFilesCache.delete(contextId);
         } else {
             this._expandedContexts.add(contextId);
-            if (!this._contextFilesCache.has(contextId)) {
-                const files = await this.cacheService.getContextFiles(contextId);
-                this._contextFilesCache.set(contextId, files);
-            }
+            const files = await this.cacheService.getContextFiles(contextId);
+            this._contextFilesCache.set(contextId, files);
         }
         await this.updateContextFiles(contextId);
         this._onTreeChange.fire(this._state.tree);
@@ -718,15 +719,17 @@ export class AppViewModel implements vscode.Disposable {
             displayItems
         };
 
-        // Update user info if available
+        // Update user info if available; clear stale data when absent
         if (snapshot.userInfo) {
             this._state.user = {
                 email: snapshot.userInfo.email,
                 tier: snapshot.userInfo.tier
             };
+        } else {
+            this._state.user = undefined;
         }
 
-        // Update token usage if available
+        // Update token usage if available; clear stale data when absent
         if (snapshot.tokenUsage) {
             const tu = snapshot.tokenUsage;
             this._state.tokenUsage = {
@@ -751,6 +754,8 @@ export class AppViewModel implements vscode.Disposable {
                     flowMonthly: this.formatCredits(tu.flowCredits?.monthly)
                 },
             };
+        } else {
+            this._state.tokenUsage = undefined;
         }
 
         await this.storageService.setLastViewState(this._state.quota);
@@ -758,15 +763,11 @@ export class AppViewModel implements vscode.Disposable {
         await this.storageService.setLastSnapshot(snapshot);
         if (!this.isCurrentQuotaRefresh(refreshVersion)) return false;
 
-        // Cache user info and token usage for instant startup
-        if (this._state.user) {
-            await this.storageService.setLastUserInfo(this._state.user);
-            if (!this.isCurrentQuotaRefresh(refreshVersion)) return false;
-        }
-        if (this._state.tokenUsage) {
-            await this.storageService.setLastTokenUsage(this._state.tokenUsage);
-            if (!this.isCurrentQuotaRefresh(refreshVersion)) return false;
-        }
+        // Cache or clear user info and token usage for instant startup
+        await this.storageService.setLastUserInfo(this._state.user ?? null);
+        if (!this.isCurrentQuotaRefresh(refreshVersion)) return false;
+        await this.storageService.setLastTokenUsage(this._state.tokenUsage ?? null);
+        if (!this.isCurrentQuotaRefresh(refreshVersion)) return false;
 
         // Trigger notifications for all groups (including inactive pools and their weekly limits)
         for (const group of newGroups) {
@@ -1485,7 +1486,20 @@ export class AppViewModel implements vscode.Disposable {
 
     private async updateContextTreeState(contexts: CodeContext[]): Promise<void> {
         const hideEmpty = this.configManager.getConfig()["cache.hideEmptyFolders"];
-        const visibleContexts = (contexts || []).filter(ctx => !hideEmpty || ctx.size > 0);
+        const safeContexts = contexts || [];
+        const validIds = new Set(safeContexts.map(c => c.id));
+        for (const id of this._expandedContexts) {
+            if (!validIds.has(id)) {
+                this._expandedContexts.delete(id);
+                this._contextFilesCache.delete(id);
+            }
+        }
+        for (const id of this._contextFilesCache.keys()) {
+            if (!validIds.has(id)) {
+                this._contextFilesCache.delete(id);
+            }
+        }
+        const visibleContexts = safeContexts.filter(ctx => !hideEmpty || ctx.size > 0);
         this._state.tree.contexts.folders = await Promise.all(visibleContexts.map(async ctx => {
             const expanded = this._expandedContexts.has(ctx.id);
             return {
@@ -1502,6 +1516,18 @@ export class AppViewModel implements vscode.Disposable {
 
     private async updateTreeState(tasks: BrainTask[]): Promise<void> {
         const hideEmpty = this.configManager.getConfig()["cache.hideEmptyFolders"];
+        const validIds = new Set(tasks.map(t => t.id));
+        for (const id of this._expandedTasks) {
+            if (!validIds.has(id)) {
+                this._expandedTasks.delete(id);
+                this._taskFilesCache.delete(id);
+            }
+        }
+        for (const id of this._taskFilesCache.keys()) {
+            if (!validIds.has(id)) {
+                this._taskFilesCache.delete(id);
+            }
+        }
         const visibleTasks = tasks.filter(task => !hideEmpty || task.size > 0);
         this._state.tree.tasks.folders = await Promise.all(visibleTasks.map(async task => {
             const expanded = this._expandedTasks.has(task.id);
@@ -1656,8 +1682,8 @@ export class AppViewModel implements vscode.Disposable {
                 formattedBrain: this._state.cache.formattedBrain,
                 formattedConversations: this._state.cache.formattedConversations
             },
-            user: this._state.user,
-            tokenUsage: this._state.tokenUsage,
+            user: this._state.user ?? null,
+            tokenUsage: this._state.tokenUsage ?? null,
             tasks: this._state.tree.tasks,
             contexts: this._state.tree.contexts,
             connectionStatus: this._state.connectionStatus,
@@ -1666,7 +1692,7 @@ export class AppViewModel implements vscode.Disposable {
             autoAcceptEnabled: this._state.automation.enabled,
             autoAcceptStatus: this._state.automation.status,
             gaugeStyle: config["dashboard.gaugeStyle"],
-            showUserInfoCard: this.configManager.get('dashboard.showUserInfoCard', true),
+            showUserInfoCard: config["dashboard.showUserInfoCard"] ?? this.configManager.get('dashboard.showUserInfoCard', true),
             showCreditsCard: config["dashboard.showCreditsCard"],
             uiScale: config["dashboard.uiScale"]
         };

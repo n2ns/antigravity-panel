@@ -146,20 +146,23 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                 break;
             case "openMcp": {
                 const mcpPath = this._resolveConfigTargets().mcp;
-                await this.ensureFileExists(mcpPath, '{\n  "mcpServers": {}\n}\n');
-                await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(mcpPath));
+                if (await this.ensureFileExists(mcpPath, '{\n  "mcpServers": {}\n}\n')) {
+                    await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(mcpPath));
+                }
                 break;
             }
             case "openBrowserAllowlist": {
                 const allowlistPath = this._resolveConfigTargets().allowlist;
-                await this.ensureFileExists(allowlistPath, '# Browser Allowlist\n# Add one URL pattern per line\n');
-                await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(allowlistPath));
+                if (await this.ensureFileExists(allowlistPath, '# Browser Allowlist\n# Add one URL pattern per line\n')) {
+                    await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(allowlistPath));
+                }
                 break;
             }
             case "openRules": {
                 const rulesPath = this._resolveConfigTargets().rules;
-                await this.ensureFileExists(rulesPath, '# Gemini Global Rules\n');
-                await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(rulesPath));
+                if (await this.ensureFileExists(rulesPath, '# Gemini Global Rules\n')) {
+                    await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(rulesPath));
+                }
                 break;
             }
             case "openUrl":
@@ -316,16 +319,19 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
      * Creates a file with default content if it doesn't exist.
      * Also creates parent directories as needed.
      */
-    private async ensureFileExists(filePath: string, defaultContent: string): Promise<void> {
+    private async ensureFileExists(filePath: string, defaultContent: string): Promise<boolean> {
         try {
             await fs.promises.access(filePath);
+            return true;
         } catch {
             try {
                 await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
                 await fs.promises.writeFile(filePath, defaultContent, 'utf-8');
+                return true;
             } catch (err) {
+                errorLog("Failed to create configuration file", err);
                 vscode.window.showErrorMessage(vscode.l10n.t("Failed to create configuration file: {0}", String(err)));
-                throw err;
+                return false;
             }
         }
     }

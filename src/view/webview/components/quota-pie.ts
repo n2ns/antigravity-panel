@@ -53,10 +53,12 @@ export class QuotaPie extends LitElement {
 
   private renderWeekly(weekly: WeeklyLimitData) {
     const t = (window as unknown as WindowWithVsCode).__TRANSLATIONS__;
-    const remaining = Math.min(100, Math.max(0, weekly.remaining));
     const resetText = weekly.resetDate !== undefined
       ? formatTimeUntilReset(weekly.resetDate - Date.now())
       : weekly.resetTime;
+    const remaining = resetText === 'Ready'
+      ? 100
+      : Math.min(100, Math.max(0, weekly.remaining));
     const isFiveHour = weekly.kind === '5h';
     const label = isFiveHour ? '5h' : (t?.weekly || 'Weekly');
     const tooltip = isFiveHour
@@ -80,12 +82,15 @@ export class QuotaPie extends LitElement {
   protected render() {
     const renderFunc = getGaugeRenderer(this.gaugeStyle);
     const weekly = this.data?.weekly;
+    const hasData = this.data?.hasData ?? false;
+    const resetTime = this.resetTimeText;
+    const remaining = hasData && resetTime === 'Ready' ? 100 : (this.data?.remaining ?? 0);
     return html`
       ${renderFunc({
         data: {
-          hasData: this.data?.hasData ?? false,
-          remaining: this.data?.remaining ?? 0,
-          resetTime: this.resetTimeText
+          hasData,
+          remaining,
+          resetTime
         },
         color: this.color,
         label: this.label

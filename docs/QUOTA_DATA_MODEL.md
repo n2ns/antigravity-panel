@@ -78,7 +78,8 @@ Each poll produces one snapshot:
 | `flowCredits` | `FlowCreditsInfo` | Flow Credits (optional) |
 | `tokenUsage` | `TokenUsageInfo` | Credits summary (optional) |
 | `userInfo` | `UserInfo` | User and subscription information (optional) |
-| `weeklyLimits` | `WeeklyLimitInfo[]` | Weekly buckets `{ bucketId, remainingPercentage, resetTime? }` (optional; absent when the summary is unavailable). `resetTime` is absent when the server value was invalid |
+| `weeklyLimits` | `WeeklyLimitInfo[]` | Weekly buckets `{ bucketId, remainingPercentage, resetTime?, disabled? }` (optional; absent when the summary is unavailable). `resetTime` is absent when the server value was invalid |
+| `fiveHourLimits` | `QuotaBucketInfo[]` | 5-hour buckets `{ bucketId, remainingPercentage, resetTime?, disabled? }` (optional; absent when the summary is unavailable). `resetTime` is absent when the server value was invalid |
 
 ---
 
@@ -320,6 +321,6 @@ On startup, quota, the active pool and the prediction chart are restored from th
 ## 9. Limitations
 
 - The extension can only use the quota windows the Language Server currently exposes; it cannot derive windows that were not returned. Older servers without `RetrieveUserQuotaSummary` show no weekly limit.
-- The 5-hour value comes from the `GetUserStatus` model rows, not from the summary's `5h` buckets; the two can report slightly different reset times.
+- Pool gauges read their 5-hour values from `RetrieveUserQuotaSummary`'s `fiveHourLimits` bucket when available (falling back to `GetUserStatus` model rows when absent, or to the pool's weekly limit when the 5-hour bucket is marked disabled), whereas the model view reads `GetUserStatus` model rows directly; the two sources can report slightly different reset times.
 - Active pool detection depends on polling and may lag by up to one polling cycle.
 - Quota pool relationships are provider policy; when they change, `quota_strategy.json` must be updated accordingly. Pools must not be merged automatically just because several models currently show the same value.

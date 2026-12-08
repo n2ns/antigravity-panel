@@ -472,4 +472,36 @@ suite('StatusBarManager Test Suite', () => {
             ws.onDidChangeConfiguration = original;
         }
     });
+
+    test('should keep Detecting hint in tooltip when cache loads while quota is still detecting', () => {
+        mockViewModel.getState = () => ({
+            cache: mockCacheState,
+            tokenUsage: null,
+            connectionStatus: 'detecting'
+        });
+        mockViewModel.getStatusBarData = () => ({
+            primary: { id: 'none', label: 'N/A', shortLabel: 'N/A', percentage: 0, resetTime: 'N/A' },
+            allGroups: []
+        });
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": true,
+            "status.showCache": true,
+            "status.showCredits": false,
+            "status.quotaWindow": "5h",
+            "status.scope": "primary",
+            "status.hiddenPools": [],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+
+        statusBarManager.update();
+
+        assert.strictEqual(mockStatusBarItem.text, '$(sync~spin) TFA | 💿 10.0 MB');
+        const tooltipValue = typeof mockStatusBarItem.tooltip === 'string'
+            ? mockStatusBarItem.tooltip
+            : mockStatusBarItem.tooltip.value;
+        assert.ok(tooltipValue.includes('Antigravity Panel: Detecting...'), 'Tooltip must keep Detecting hint when cache arrives first');
+        assert.ok(tooltipValue.includes('| 💿 Cache | 10.0 MB |'), 'Tooltip must still include cache row');
+    });
 });

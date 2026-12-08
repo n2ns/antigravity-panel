@@ -402,5 +402,11 @@ suite('ConfigManager Test Suite', () => {
       mockReader.set('dashboard.uiScale', NaN);
       assert.strictEqual(configManager.getConfig()['dashboard.uiScale'], 1.0);
     });
+
+    test('should expose dashboard.showUserInfoCard in TfaConfig and getConfig()', () => {
+      assert.strictEqual(configManager.getConfig()['dashboard.showUserInfoCard'], true);
+      mockReader.set('dashboard.showUserInfoCard', false);
+      assert.strictEqual(configManager.getConfig()['dashboard.showUserInfoCard'], false);
+    });
   });
 });

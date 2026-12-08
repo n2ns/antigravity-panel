@@ -33,4 +33,17 @@ suite('Gauge Math Test Suite', () => {
         const pathLarge = getArcPath({ centerX: 0, centerY: 0, radius: 10, startAngle: 0, endAngle: 270 });
         assert.strictEqual(pathLarge.split(' A ')[1].split(' ')[3], '1', 'Large arc flag should be 1 for 270 degrees');
     });
+
+    test('getArcPath should set sweepFlag from angle direction', () => {
+        // Decreasing math angle (195 -> -15) sweeps clockwise (sweepFlag = 1)
+        const cw = getArcPath({ centerX: 50, centerY: 40, radius: 36, startAngle: 195, endAngle: -15 });
+        assert.strictEqual(cw.split(' A ')[1].split(' ')[4], '1');
+
+        // Increasing math angle (0 -> 90, 0 -> 270) sweeps counter-clockwise (sweepFlag = 0)
+        const ccwSmall = getArcPath({ centerX: 0, centerY: 0, radius: 10, startAngle: 0, endAngle: 90 });
+        assert.strictEqual(ccwSmall.split(' A ')[1].split(' ')[4], '0');
+
+        const ccwLarge = getArcPath({ centerX: 0, centerY: 0, radius: 10, startAngle: 0, endAngle: 270 });
+        assert.strictEqual(ccwLarge.split(' A ')[1].split(' ')[4], '0');
+    });
 });

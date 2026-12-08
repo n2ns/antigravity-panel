@@ -10,7 +10,7 @@ export interface RetryConfig<T> {
   attempts: number;
   /** Base delay time (ms) */
   baseDelay: number;
-  /** Maximum delay time (ms), only effective for exponential */
+  /** Maximum delay time (ms), caps the computed delay for all backoff strategies */
   maxDelay?: number;
   /** Backoff strategy: fixed=fixed interval, linear=linear growth, exponential=exponential growth */
   backoff?: BackoffStrategy;

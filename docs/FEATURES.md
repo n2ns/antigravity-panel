@@ -33,7 +33,7 @@
 
 ### Usage Prediction
 - 🔥 **Usage Rate**: Average consumption speed in percentage points per hour (pp/h) based on recent activity
-- ⏱️ **Runway**: Estimated time until quota exhaustion (~Xh, ~Xd, or >7d)
+- ⏱️ **Runway**: Estimated time until quota exhaustion (~Xm, ~Xh, ~Xd, ~Xw, or ~Xw Yd)
 - After a quota reset, the rate covers only the time since the reset
 - Displays "Stable" when no consumption detected
 
@@ -84,7 +84,7 @@ In Antigravity IDE the panel manages the IDE's own caches (`~/.gemini/antigravit
 
 ### Brain Tasks Management
 - Browse AI conversation caches with folder tree view
-- Display task metadata: size, file count, creation date
+- Display task size and sort tasks by date or size
 - Preview files: images, markdown, and code files
 - One-click deletion with confirmation dialog
 - **Clean Cache** first shows exactly what it will delete, and deletes only that after you confirm
@@ -99,11 +99,10 @@ In Antigravity IDE the panel manages the IDE's own caches (`~/.gemini/antigravit
 - Browse code analysis caches per project
 - Folder tree view with expand/collapse
 - Delete individual files or entire directories; single-file deletion (also in Brain) asks for modal confirmation
-- Automatic tab closing when deleting open files
 
 ### Cache Notifications
 - Warning notification when cache exceeds threshold (configurable, default 500MB)
-- 24-hour cooldown to prevent notification spam
+- 1-hour cooldown to prevent notification spam
 - Independent cache check interval (configurable, default 120s)
 
 ### Hide Empty Folders
@@ -118,7 +117,7 @@ In Antigravity IDE the panel manages the IDE's own caches (`~/.gemini/antigravit
 - Detailed tooltip on hover showing all visible groups with full labels and reset times, plus a `Weekly` row per pool with its official weekly limit
 - Hide unused quota pools from both status bar text and tooltip via `tfa.status.hiddenPools` (e.g., `["non-google"]`)
 - Toggle account credits (such as Google One AI) in the status bar via `tfa.status.showCredits`
-- Multiple display styles: percentage, reset time, used, remaining
+- Displays remaining percentage and reset countdown side-by-side (e.g., `Pro 75% 2h 30m`)
 - Color-coded status: normal (green), warning (yellow), critical (red)
 - Shows a loading indicator until the first quota data arrives
 - Configurable thresholds for warning (default 40%) and critical (default 20%); a group changes color and the low quota notification appears only when its remaining quota falls below a threshold, and a critical threshold above the warning threshold is lowered to it
@@ -138,7 +137,6 @@ The **Rules**, **MCP**, and **Allowlist** buttons in the sidebar footer open:
 - Edit Global Rules (opens the first existing of `~/.gemini/config/AGENTS.md`, legacy `~/.gemini/GEMINI.md`, cross-tool `~/.gemini/AGENTS.md`)
 - Configure MCP settings (`~/.gemini/config/mcp_config.json`)
 - Manage Browser Allowlist (`~/.gemini/config/browserAllowlist.txt`); shown only in Antigravity IDE, whose browser reads this file
-- Open extension settings
 
 In WSL remote sessions the shortcuts follow where Antigravity actually reads each file: Rules and MCP config target the WSL-side `~/.gemini`, while the Browser Allowlist targets the Windows-side profile (the browser runs on the Windows host). If the counterpart side cannot be located, the shortcut falls back to the local path.
 

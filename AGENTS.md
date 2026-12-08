@@ -84,7 +84,7 @@ Other commands: `npm run watch` (development build with sourcemaps), `npm run pa
 | New or changed setting | `package.json` contributes, every `package.nls.*.json`, the settings table in `docs/FEATURES.md`, `ConfigManager` |
 | New command | `package.json` contributes, every `package.nls.*.json`, `extension.ts`, the command table in `README.md` |
 | Service boundaries, webview messages, lifecycle | `docs/ARCHITECTURE.md` |
-| Quota pools, model matching, history format | `quota_strategy.json`, `docs/QUOTA_DATA_MODEL.md`, `src/test/suite/quota_strategy_manager.test.ts` |
+| Quota pools, model matching, history format | `src/shared/config/quota_strategy.json`, `docs/QUOTA_DATA_MODEL.md`, `src/test/suite/quota_strategy_manager.test.ts` |
 | Connection or response parsing | Run `npm run debug:server` against a live server; see `docs/DEBUGGING.md` |
 | Protected UI labels | The protected label lists in `scripts/check_l10n.js` and `docs/LOCALIZATION_RULES.md` |
 | Finished TODO item | Remove it from `TODO.md` |

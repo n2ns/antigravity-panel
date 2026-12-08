@@ -81,6 +81,17 @@ nameserver 10.255.255.254
             assert.strictEqual(getWslHostIp(() => 'nameserver 010.0.0.1\n'), null);
             assert.strictEqual(getWslHostIp(() => 'nameserver 0172.020.0.1\n'), null);
         });
+
+        test('should skip non-private or mirrored nameservers and pick the first valid private IPv4', () => {
+            assert.strictEqual(
+                getWslHostIp(() => 'nameserver 8.8.8.8\nnameserver 172.19.16.1\n'),
+                '172.19.16.1'
+            );
+            assert.strictEqual(
+                getWslHostIp(() => 'nameserver 127.0.0.53\nnameserver 10.255.255.254\nnameserver 192.168.1.1\n'),
+                '192.168.1.1'
+            );
+        });
     });
 
     suite('isPrivateIpv4', () => {

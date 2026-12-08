@@ -1,4 +1,6 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import { isAllowedExternalUrl, SidebarProvider } from '../../view/sidebar-provider';
 
@@ -100,6 +102,76 @@ suite('Sidebar Security Test Suite', () => {
 
             provider.dispose();
         } finally {
+            ws.onDidChangeConfiguration = origOnConfig;
+            uriApi.joinPath = origJoinPath;
+            vsAny.extensions = origExtensions;
+        }
+    });
+
+    test('openRules shows only one error popup when ensureFileExists fails to create the file', async () => {
+        const ws = vscode.workspace as unknown as {
+            onDidChangeConfiguration?: (cb: unknown) => vscode.Disposable;
+        };
+        const uriApi = vscode.Uri as unknown as {
+            joinPath?: (base: vscode.Uri, ...segments: string[]) => vscode.Uri;
+        };
+        const vsAny = vscode as unknown as { extensions?: unknown };
+        const origOnConfig = ws.onDidChangeConfiguration;
+        const origJoinPath = uriApi.joinPath;
+        const origExtensions = vsAny.extensions;
+
+        ws.onDidChangeConfiguration = () => ({ dispose: () => { } });
+        uriApi.joinPath = (base: vscode.Uri, ...segments: string[]) =>
+            vscode.Uri.file(`${base.fsPath}/${segments.join('/')}`);
+        vsAny.extensions = { getExtension: () => ({ packageJSON: { version: '0.0.0-test' } }) };
+
+        const errStub = sinon.stub(vscode.window, 'showErrorMessage').resolves(undefined);
+        const cmdSpy = sinon.spy(vscode.commands, 'executeCommand');
+        sinon.stub(fs.promises, 'access').rejects(new Error('ENOENT'));
+        sinon.stub(fs.promises, 'mkdir').rejects(new Error('EACCES: permission denied'));
+
+        try {
+            const onStateChange = new vscode.EventEmitter<unknown>();
+            const onQuotaChange = new vscode.EventEmitter<unknown>();
+            const onCacheChange = new vscode.EventEmitter<unknown>();
+            const onTreeChange = new vscode.EventEmitter<unknown>();
+            const mockVm = {
+                onStateChange: onStateChange.event,
+                onQuotaChange: onQuotaChange.event,
+                onCacheChange: onCacheChange.event,
+                onTreeChange: onTreeChange.event,
+                getSidebarData: () => ({ quotas: [] }),
+            };
+
+            const provider = new SidebarProvider(vscode.Uri.file('/ext') as vscode.Uri, mockVm as any);
+            let messageHandler: ((msg: { type: string }) => unknown) | undefined;
+            const view = {
+                onDidDispose: () => ({ dispose: () => { } }),
+                webview: {
+                    options: {},
+                    html: '',
+                    cspSource: 'vscode-resource:',
+                    asWebviewUri: (u: vscode.Uri) => u,
+                    onDidReceiveMessage: (cb: (msg: { type: string }) => unknown) => {
+                        messageHandler = cb;
+                        return { dispose: () => { } };
+                    },
+                    postMessage: () => Promise.resolve(true),
+                },
+            } as unknown as vscode.WebviewView;
+
+            provider.resolveWebviewView(view, {} as any, {} as any);
+            assert.ok(messageHandler, 'onDidReceiveMessage handler should be registered');
+
+            messageHandler!({ type: 'openRules' });
+            await new Promise(resolve => setTimeout(resolve, 20));
+
+            assert.strictEqual(errStub.callCount, 1, 'File creation failure must show error popup once, not twice');
+            assert.strictEqual(cmdSpy.withArgs('vscode.open').callCount, 0, 'Must not attempt vscode.open when ensureFileExists failed');
+
+            provider.dispose();
+        } finally {
+            sinon.restore();
             ws.onDidChangeConfiguration = origOnConfig;
             uriApi.joinPath = origJoinPath;
             vsAny.extensions = origExtensions;
