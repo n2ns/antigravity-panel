@@ -344,6 +344,7 @@
           "tfa.cache.autoClean": {
             "type": "boolean",
             "default": false,
+            "scope": "application",
             "order": 10,
             "description": "%config.cache.autoClean.description%"
           },
@@ -352,6 +353,7 @@
             "default": 5,
             "minimum": 1,
             "maximum": 50,
+            "scope": "application",
             "order": 20,
             "description": "%config.cache.autoCleanKeepCount.description%"
           },
@@ -367,6 +369,7 @@
             "type": "number",
             "default": 500,
             "minimum": 100,
+            "scope": "application",
             "order": 40,
             "description": "%config.cache.warningSize.description%"
           },
@@ -384,12 +387,14 @@
           "tfa.system.serverHost": {
             "type": "string",
             "default": "127.0.0.1",
+            "scope": "application",
             "order": 10,
             "description": "%config.system.serverHost.description%"
           },
           "tfa.system.apiPath": {
             "type": "string",
             "default": "/exa.language_server_pb.LanguageServerService/GetUserStatus",
+            "scope": "application",
             "order": 20,
             "description": "%config.system.apiPath.description%"
           },
@@ -441,6 +446,7 @@
           "tfa.commitMessageClaude.endpoint": {
             "type": "string",
             "default": "http://localhost:11434/api/generate",
+            "scope": "application",
             "order": 5,
             "description": "%config.commitMessageClaude.endpoint.description%"
           },

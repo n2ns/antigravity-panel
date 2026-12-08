@@ -109,6 +109,22 @@ suite('CacheService Test Suite', () => {
         await assert.doesNotReject(fs.promises.access(path.join(contextsDir, 'abc-extra.pb')));
     });
 
+    test('getTaskFiles rejects dot-segment traversal IDs and isAllowedFilePath enforces cache boundaries', async () => {
+        await fs.promises.writeFile(path.join(tempDir, 'outside.txt'), 'secret');
+        const insideFile = path.join(brainDir, u('task-1'), 'task.md');
+        await fs.promises.mkdir(path.dirname(insideFile), { recursive: true });
+        await fs.promises.writeFile(insideFile, '# Task');
+
+        assert.deepStrictEqual(await cacheService.getTaskFiles('..'), []);
+        assert.deepStrictEqual(await cacheService.getTaskFiles('.'), []);
+        assert.deepStrictEqual(await cacheService.getTaskFiles('a..b'), []);
+
+        assert.strictEqual(cacheService.isAllowedFilePath(insideFile), true);
+        assert.strictEqual(cacheService.isAllowedFilePath(path.join(conversationsDir, 'a.pb')), true);
+        assert.strictEqual(cacheService.isAllowedFilePath(path.join(tempDir, 'outside.txt')), false);
+        assert.strictEqual(cacheService.isAllowedFilePath(path.join(brainDir, '..', 'outside.txt')), false);
+    });
+
     suite('cleanCache selection', () => {
         // Fixed past base time (seconds) so mtimes are fully controlled by the tests
         const base = Math.floor(Date.now() / 1000) - 100000;

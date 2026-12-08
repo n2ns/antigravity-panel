@@ -105,4 +105,30 @@ suite('Package Manifest Command Palette Test Suite', () => {
             assert.strictEqual(entry?.when, 'tfa.antigravity', `${command} must be shown only when tfa.antigravity is set`);
         }
     });
+
+    test('Security-sensitive settings are application-scoped so workspaces cannot override them', () => {
+        const projectRoot = path.resolve(__dirname, '../../../');
+        const manifest = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
+        const allProperties: Record<string, { scope?: string }> = {};
+        for (const section of manifest.contributes.configuration ?? []) {
+            Object.assign(allProperties, section.properties ?? {});
+        }
+        const appScopedKeys = [
+            'tfa.cache.autoClean',
+            'tfa.cache.autoCleanKeepCount',
+            'tfa.cache.warningSize',
+            'tfa.system.serverHost',
+            'tfa.system.apiPath',
+            'tfa.system.autoAccept',
+            'tfa.system.autoAcceptTerminal',
+            'tfa.commitMessageClaude.endpoint',
+        ];
+        for (const key of appScopedKeys) {
+            assert.strictEqual(
+                allProperties[key]?.scope,
+                'application',
+                `${key} must declare "scope": "application"`
+            );
+        }
+    });
 });

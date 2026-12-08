@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as http from 'http';
 import * as https from 'https';
-import { httpRequest, testPort, clearProtocolCache } from '../../shared/utils/http_client';
+import { httpRequest, testPort, clearProtocolCache, isLocalOrPrivateHost } from '../../shared/utils/http_client';
 import { ProcessFinder } from '../../shared/platform/process_finder';
 
 const TEST_TLS_KEY = `-----BEGIN PRIVATE KEY-----
@@ -99,6 +99,20 @@ suite('HttpClient Test Suite', function () {
 
     test('should export clearProtocolCache function', () => {
         assert.strictEqual(typeof clearProtocolCache, 'function');
+    });
+
+    test('isLocalOrPrivateHost accepts loopback and RFC 1918 hosts and rejects public hosts', () => {
+        assert.strictEqual(isLocalOrPrivateHost('127.0.0.1'), true);
+        assert.strictEqual(isLocalOrPrivateHost('localhost'), true);
+        assert.strictEqual(isLocalOrPrivateHost('::1'), true);
+        assert.strictEqual(isLocalOrPrivateHost('[::1]'), true);
+        assert.strictEqual(isLocalOrPrivateHost('172.19.16.1'), true);
+        assert.strictEqual(isLocalOrPrivateHost('192.168.1.5'), true);
+        assert.strictEqual(isLocalOrPrivateHost('10.0.0.2'), true);
+
+        assert.strictEqual(isLocalOrPrivateHost('example.com'), false);
+        assert.strictEqual(isLocalOrPrivateHost('localhost.example.com'), false);
+        assert.strictEqual(isLocalOrPrivateHost('8.8.8.8'), false);
     });
 
     test('should fail when connecting to an invalid local port', async () => {

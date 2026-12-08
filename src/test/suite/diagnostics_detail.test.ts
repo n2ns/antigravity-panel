@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { ProcessFinder, formatExecOutcome } from '../../shared/platform/process_finder';
+import { ProcessFinder, formatExecOutcome, sanitizeDiagnostics } from '../../shared/platform/process_finder';
 import type { PlatformStrategy } from '../../shared/utils/types';
 
 /**
@@ -303,6 +303,24 @@ suite('Diagnostics Detail Test Suite', () => {
             assert.ok(finder.diagnosticSummary.includes('Related process output:'));
             assert.ok(finder.diagnosticSummary.includes('--csrf_token ***REDACTED***'));
             assert.ok(!finder.diagnosticSummary.includes('abc-123'));
+        });
+
+        test('sanitizeDiagnostics redacts tokens, workspace paths, and OS home usernames', () => {
+            const raw = [
+                'C:\\Users\\alice\\AppData\\Local\\Antigravity\\agy.exe --csrf_token=tok_XYZ123 --workspace_id file_c_3A_secret_proj --add-dir "C:\\Users\\alice\\repos\\private"',
+                'bob 1234 /Users/bob/app --add-dir /home/bob/secret-repo --csrf_token deadbeef-1234'
+            ].join('\n');
+            const sanitized = sanitizeDiagnostics(raw);
+
+            assert.ok(!sanitized.includes('tok_XYZ123'));
+            assert.ok(!sanitized.includes('deadbeef-1234'));
+            assert.ok(!sanitized.includes('file_c_3A_secret_proj'));
+            assert.ok(!sanitized.includes('private'));
+            assert.ok(!sanitized.includes('secret-repo'));
+            assert.ok(!sanitized.includes('\\alice\\'));
+            assert.ok(!sanitized.includes('/Users/bob/'));
+            assert.ok(sanitized.includes('C:\\Users\\***\\AppData'));
+            assert.ok(sanitized.includes('/Users/***/app'));
         });
 
         test('reports diagnostic command failure with its exit code and still cross-checks', async () => {

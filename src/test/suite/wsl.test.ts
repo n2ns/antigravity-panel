@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { isWsl, getWslHostIp } from '../../shared/utils/wsl';
+import { isWsl, getWslHostIp, isPrivateIpv4 } from '../../shared/utils/wsl';
 
 suite('WSL Utilities Test Suite', () => {
 
@@ -69,6 +69,28 @@ nameserver 10.255.255.254
 `;
             const ip = getWslHostIp(() => mockResolvConf);
             assert.strictEqual(ip, null, 'Should filter out 10.255.255.254 as it is not a valid Host IP');
+        });
+
+        test('should return null for public DNS servers (e.g. custom /etc/resolv.conf)', () => {
+            assert.strictEqual(getWslHostIp(() => 'nameserver 8.8.8.8\n'), null);
+            assert.strictEqual(getWslHostIp(() => 'nameserver 1.1.1.1\n'), null);
+            assert.strictEqual(getWslHostIp(() => 'nameserver 127.0.0.53\n'), null);
+        });
+    });
+
+    suite('isPrivateIpv4', () => {
+        test('accepts RFC 1918 private ranges and rejects public or malformed IPs', () => {
+            assert.strictEqual(isPrivateIpv4('10.0.0.1'), true);
+            assert.strictEqual(isPrivateIpv4('172.16.0.1'), true);
+            assert.strictEqual(isPrivateIpv4('172.31.255.254'), true);
+            assert.strictEqual(isPrivateIpv4('192.168.1.1'), true);
+
+            assert.strictEqual(isPrivateIpv4('172.15.0.1'), false);
+            assert.strictEqual(isPrivateIpv4('172.32.0.1'), false);
+            assert.strictEqual(isPrivateIpv4('8.8.8.8'), false);
+            assert.strictEqual(isPrivateIpv4('127.0.0.1'), false);
+            assert.strictEqual(isPrivateIpv4('999.168.1.1'), false);
+            assert.strictEqual(isPrivateIpv4('example.com'), false);
         });
     });
 });

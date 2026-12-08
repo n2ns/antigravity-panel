@@ -23,6 +23,25 @@ export function isWsl(
 }
 
 /**
+ * Returns true only for valid RFC 1918 private IPv4 addresses (10/8, 172.16/12, 192.168/16).
+ * Prevents probing custom public DNS servers (e.g. 1.1.1.1, 8.8.8.8) with local CSRF tokens.
+ */
+export function isPrivateIpv4(ip: string): boolean {
+    const parts = ip.split('.');
+    if (parts.length !== 4) {
+        return false;
+    }
+    const octets = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : -1));
+    if (octets.some((n) => n < 0 || n > 255)) {
+        return false;
+    }
+    const [a, b] = octets;
+    return a === 10
+        || (a === 172 && b >= 16 && b <= 31)
+        || (a === 192 && b === 168);
+}
+
+/**
  * Parses /etc/resolv.conf to find the Windows host IP (nameserver).
  * This is used in NAT mode to reach services on the host.
  * @param resolvReader Optional function to read /etc/resolv.conf for testing
@@ -38,7 +57,7 @@ export function getWslHostIp(resolvReader?: () => string): string | null {
         // NOT a valid Host IP for connecting to Windows services.
         // In mirrored mode, 127.0.0.1 directly routes to the Windows loopback adapter.
         // See: https://learn.microsoft.com/en-us/windows/wsl/networking#mirrored-mode-networking
-        if (nameserver === '10.255.255.254') {
+        if (!nameserver || nameserver === '10.255.255.254' || !isPrivateIpv4(nameserver)) {
             return null;
         }
 

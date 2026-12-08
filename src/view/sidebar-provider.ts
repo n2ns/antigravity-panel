@@ -17,6 +17,18 @@ import { resolveConfigTargets, ConfigTargets } from "../shared/utils/config_targ
 import { WebviewHtmlBuilder } from "./html-builder";
 import { errorLog } from "../shared/utils/logger";
 
+/**
+ * Allows only HTTPS URLs to be opened externally from webview messages.
+ */
+export function isAllowedExternalUrl(rawUrl: string): boolean {
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === "https:";
+    } catch {
+        return false;
+    }
+}
+
 export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Disposable {
     public static readonly viewType = "tfa.sidebar";
     private _view?: vscode.WebviewView;
@@ -104,6 +116,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
             // VS Code Commands / External
             case "openFile":
                 if (msg.path) {
+                    if (!this._viewModel.isAllowedFilePath(msg.path)) {
+                        errorLog(`Blocked openFile outside allowed cache directories: ${msg.path}`);
+                        break;
+                    }
                     await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(msg.path), {
                         preview: true,
                         preserveFocus: true
@@ -131,8 +147,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                 break;
             }
             case "openUrl":
-                if (msg.path) {
+                if (msg.path && isAllowedExternalUrl(msg.path)) {
                     await vscode.env.openExternal(vscode.Uri.parse(msg.path));
+                } else if (msg.path) {
+                    errorLog(`Blocked external URL with unsupported scheme: ${msg.path}`);
                 }
                 break;
             case "runDiagnostics":
