@@ -67,6 +67,42 @@ suite('Webview Context Card Test Suite', () => {
             assert.match(textOf(render({ ...base, percent: 85 })), /context-fill warning/);
             assert.match(textOf(render({ ...base, percent: 99.9 })), /context-fill critical/);
             assert.match(textOf(render({ ...base, compressedAt: Date.now() })), /Compressed at /);
+            assert.doesNotMatch(normal, /context-agents/);
+
+            const withAgents = textOf(render({
+                ...base,
+                agents: [
+                    {
+                        label: 'Code Reviewer',
+                        isSubagent: true,
+                        running: true,
+                        model: 'gemini-4-hydrogen',
+                        usedTokens: 105335,
+                        maxTokens: 512000,
+                        percent: 20.6,
+                        compressedAt: null
+                    },
+                    {
+                        label: 'Parallel Task',
+                        isSubagent: false,
+                        running: false,
+                        model: 'gemini-4-neon',
+                        usedTokens: 420000,
+                        maxTokens: 512000,
+                        percent: 82,
+                        compressedAt: Date.now()
+                    }
+                ]
+            }));
+            assert.match(withAgents, /context-agents/);
+            assert.match(withAgents, /context-agent-status running/);
+            assert.match(withAgents, /context-agent-status idle/);
+            assert.match(withAgents, /Code Reviewer/);
+            assert.match(withAgents, /105K \/ 512K \(21%\)/);
+            assert.match(withAgents, /Parallel Task/);
+            assert.match(withAgents, /420K \/ 512K \(82%\)/);
+            assert.match(withAgents, /Parallel Task · gemini-4-neon · Compressed at /);
+            assert.match(withAgents, /context-fill warning/);
         } finally {
             if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
             else delete (globalThis as { window?: unknown }).window;

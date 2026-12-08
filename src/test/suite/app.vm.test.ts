@@ -354,6 +354,58 @@ suite('AppViewModel Test Suite', () => {
             await vm.refreshContext();
             assert.strictEqual(infos.length, 0);
         });
+
+        test('should expose subagent and parallel agent context usage without firing duplicate notifications', async () => {
+            current = context(300, {
+                agents: [
+                    {
+                        cascadeId: 'sub-1',
+                        label: 'Code Reviewer',
+                        isSubagent: true,
+                        parentCascadeId: 'c1',
+                        running: true,
+                        usedTokens: 900,
+                        maxTokens: 1000,
+                        model: 'gemini-4-hydrogen',
+                        checkpointIndex: -1,
+                        truncated: false
+                    }
+                ]
+            });
+            await vm.refreshContext();
+
+            // Subagent above threshold (90% > 80%) and later compressing must not spam user notifications
+            current = context(300, {
+                agents: [
+                    {
+                        cascadeId: 'sub-1',
+                        label: 'Code Reviewer',
+                        isSubagent: true,
+                        parentCascadeId: 'c1',
+                        running: true,
+                        usedTokens: 200,
+                        maxTokens: 1000,
+                        model: 'gemini-4-hydrogen',
+                        checkpointIndex: 0,
+                        truncated: false
+                    }
+                ]
+            });
+            await vm.refreshContext();
+
+            assert.strictEqual(warnings.length, 0);
+            assert.strictEqual(infos.length, 0);
+            const agents = vm.getSidebarData().context?.agents;
+            assert.strictEqual(agents?.length, 1);
+            assert.strictEqual(agents?.[0].label, 'Code Reviewer');
+            assert.strictEqual(agents?.[0].percent, 20);
+            assert.ok(typeof agents?.[0].compressedAt === 'number');
+
+            // When agents disappear, context.agents clears back to undefined
+            current = context(300);
+            await vm.refreshContext();
+            assert.strictEqual(vm.getSidebarData().context?.agents, undefined);
+        });
     });
 
     test('refreshQuota should update state from service', async () => {

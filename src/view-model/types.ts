@@ -49,6 +49,18 @@ export interface QuotaDisplayItem {
     weekly?: QuotaWeeklyState;
 }
 
+/** Subagent or parallel agent context summary, ready for display */
+export interface AgentContextViewData {
+    label: string;
+    isSubagent: boolean;
+    running: boolean;
+    model: string;
+    usedTokens: number;
+    maxTokens: number;
+    percent: number;
+    compressedAt: number | null;
+}
+
 /** Context window of the current conversation, ready for display */
 export interface ContextViewData {
     title: string;
@@ -61,6 +73,8 @@ export interface ContextViewData {
     warningThreshold: number;
     /** When this session observed the latest compression (epoch ms); null when none was observed */
     compressedAt: number | null;
+    /** Subagents of this conversation and parallel running agents */
+    agents?: AgentContextViewData[];
 }
 
 /** Local 7-day usage estimate across all quota pools */

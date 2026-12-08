@@ -230,6 +230,20 @@ export class AppViewModel implements vscode.Disposable {
         const compressed = seen !== undefined && seen.checkpointIndex !== context.checkpointIndex;
         const compressedAt = compressed ? Date.now() : seen?.compressedAt ?? null;
         this._contextSeen.set(context.cascadeId, { percent, checkpointIndex: context.checkpointIndex, compressedAt });
+
+        for (const agent of context.agents ?? []) {
+            if (!(agent.maxTokens > 0)) continue;
+            const agentPercent = agent.usedTokens / agent.maxTokens * 100;
+            const agentSeen = this._contextSeen.get(agent.cascadeId);
+            const agentCompressed = agentSeen !== undefined && agentSeen.checkpointIndex !== agent.checkpointIndex;
+            const agentCompressedAt = agentCompressed ? Date.now() : agentSeen?.compressedAt ?? null;
+            this._contextSeen.set(agent.cascadeId, {
+                percent: agentPercent,
+                checkpointIndex: agent.checkpointIndex,
+                compressedAt: agentCompressedAt
+            });
+        }
+
         if (!seen) return;
 
         if (compressed) {
@@ -1485,6 +1499,18 @@ export class AppViewModel implements vscode.Disposable {
     private buildContextView(config: TfaConfig): ContextViewData | null {
         const context = this._state.context;
         if (!context) return null;
+        const agents = (context.agents ?? [])
+            .filter(agent => agent.maxTokens > 0)
+            .map(agent => ({
+                label: agent.label,
+                isSubagent: agent.isSubagent,
+                running: agent.running,
+                model: agent.model,
+                usedTokens: agent.usedTokens,
+                maxTokens: agent.maxTokens,
+                percent: Math.min(100, agent.usedTokens / agent.maxTokens * 100),
+                compressedAt: this._contextSeen.get(agent.cascadeId)?.compressedAt ?? null
+            }));
         return {
             title: context.title,
             model: context.model,
@@ -1492,7 +1518,8 @@ export class AppViewModel implements vscode.Disposable {
             maxTokens: context.maxTokens,
             percent: Math.min(100, context.usedTokens / context.maxTokens * 100),
             warningThreshold: config["context.warningThreshold"],
-            compressedAt: this._contextSeen.get(context.cascadeId)?.compressedAt ?? null
+            compressedAt: this._contextSeen.get(context.cascadeId)?.compressedAt ?? null,
+            ...(agents.length > 0 ? { agents } : {})
         };
     }
 

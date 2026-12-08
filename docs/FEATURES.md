@@ -63,7 +63,8 @@
 
 ### Conversation Context Window
 - A `Context` card under the gauges shows the context window of the current conversation: tokens used in the latest model call and the model's limit (for example `37.2K / 256K (15%)`), with the conversation title and model
-- The values are the Language Server's own estimate, the same figure that decides when the IDE compresses, and are never lower than the tokens actually sent; the current conversation is the most recently active one in this window
+- When the current conversation has active or recent subagents, or other top-level agents are running in parallel, the `Context` card lists each agent's own context usage and status underneath the main conversation (up to 6 agents; killed subagents are excluded)
+- The values are the Language Server's own estimate, the same figure that decides when the IDE compresses, and are never lower than the tokens actually sent; the current conversation is the most recently active top-level one in this window
 - The bar turns yellow at `tfa.context.warningThreshold` (default 80%) and red at 95%
 - The IDE does not compress a conversation early: it lets the context fill up to the limit, then compresses it, which can drop most earlier details. When usage crosses the threshold, a warning suggests starting a new conversation; it is shown once per crossing, and not for a conversation that was already above the threshold when the panel first saw it
 - When a compression is observed, a notification says so and the card shows `Compressed at <time>`

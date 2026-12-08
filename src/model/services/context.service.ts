@@ -10,7 +10,7 @@
 
 import { httpRequest } from '../../shared/utils/http_client';
 import { debugLog } from '../../shared/utils/logger';
-import type { ConversationContext, IContextService } from './interfaces';
+import type { AgentContextSummary, ConversationContext, IContextService } from './interfaces';
 import type { ConfigManager } from '../../shared/config/config_manager';
 import type { LanguageServerInfo } from '../types/entities';
 
@@ -18,6 +18,7 @@ const HTTP_TIMEOUT_MS = 12000;
 const SERVICE_PATH = '/exa.language_server_pb.LanguageServerService/';
 const CASCADE_TYPE = 'CORTEX_TRAJECTORY_TYPE_CASCADE';
 const RUNNING_STATUS = 'CASCADE_RUN_STATUS_RUNNING';
+const MAX_EXTRA_AGENTS = 6;
 
 const REQUEST_METADATA = {
     metadata: {
@@ -27,12 +28,27 @@ const REQUEST_METADATA = {
     },
 };
 
+interface ServerTrajectoryMetadata {
+    parentConversationId?: string;
+    rootConversationId?: string;
+    nestingDepth?: number;
+    subagentSpec?: {
+        typeName?: string;
+        role?: string;
+    };
+    agentScript?: {
+        name?: string;
+    };
+}
+
 interface ServerTrajectorySummary {
     summary?: string;
     stepCount?: number;
     status?: string;
     lastModifiedTime?: string;
     trajectoryType?: string;
+    killed?: boolean;
+    trajectoryMetadata?: ServerTrajectoryMetadata;
 }
 
 interface ServerTrajectoriesResponse {
@@ -59,15 +75,17 @@ interface ServerGeneratorMetadataResponse {
     }>;
 }
 
+type WindowSnapshot = Pick<ConversationContext, 'usedTokens' | 'maxTokens' | 'model' | 'checkpointIndex' | 'truncated'>;
+
 export class ContextService implements IContextService {
     private serverInfo: LanguageServerInfo | null = null;
-    private cached: ConversationContext | null = null;
+    private windowCache = new Map<string, { stepCount: number; window: WindowSnapshot }>();
 
     constructor(private readonly configManager: ConfigManager) { }
 
     setServerInfo(info: LanguageServerInfo): void {
         this.serverInfo = info;
-        this.cached = null;
+        this.windowCache.clear();
     }
 
     async fetchContext(): Promise<ConversationContext | null> {
@@ -78,7 +96,14 @@ export class ContextService implements IContextService {
                 debugLog(`Conversation list unavailable (HTTP ${list.statusCode})`);
                 return null;
             }
-            const current = ContextService.pickCurrent(list.data?.trajectorySummaries ?? {});
+            const summaries = list.data?.trajectorySummaries ?? {};
+            for (const cachedId of this.windowCache.keys()) {
+                if (!(cachedId in summaries)) {
+                    this.windowCache.delete(cachedId);
+                }
+            }
+
+            const current = ContextService.pickCurrent(summaries);
             if (!current) return null;
             const [cascadeId, summary] = current;
             // Missing numbers are zero (protobuf omitempty)
@@ -86,11 +111,48 @@ export class ContextService implements IContextService {
             const running = summary.status === RUNNING_STATUS;
             const title = summary.summary ?? '';
 
-            if (this.cached?.cascadeId === cascadeId && this.cached.stepCount === stepCount) {
-                this.cached = { ...this.cached, running, title };
-                return this.cached;
-            }
+            const primaryWindow = await this.fetchWindow(cascadeId, stepCount, true);
+            if (!primaryWindow) return null;
 
+            const extraTrajectories = ContextService.pickAgents(summaries, cascadeId);
+            const agentResults = await Promise.all(
+                extraTrajectories.map(async ([agentId, agentSummary]): Promise<AgentContextSummary | null> => {
+                    const agentSteps = Number(agentSummary.stepCount ?? 0);
+                    const agentWindow = await this.fetchWindow(agentId, agentSteps, false);
+                    if (!agentWindow || !(agentWindow.maxTokens > 0)) return null;
+                    const parentCascadeId = agentSummary.trajectoryMetadata?.parentConversationId;
+                    return {
+                        cascadeId: agentId,
+                        label: ContextService.agentLabel(agentId, agentSummary),
+                        isSubagent: ContextService.isSubagent(agentSummary),
+                        ...(parentCascadeId ? { parentCascadeId } : {}),
+                        running: agentSummary.status === RUNNING_STATUS,
+                        ...agentWindow,
+                    };
+                })
+            );
+            const agents = agentResults.filter((a): a is AgentContextSummary => a !== null);
+
+            return {
+                cascadeId,
+                title,
+                stepCount,
+                running,
+                ...primaryWindow,
+                ...(agents.length > 0 ? { agents } : {}),
+            };
+        } catch (e) {
+            debugLog(`Conversation context request failed: ${e instanceof Error ? e.message : String(e)}`);
+            return null;
+        }
+    }
+
+    private async fetchWindow(cascadeId: string, stepCount: number, propagateFailure: boolean): Promise<WindowSnapshot | null> {
+        const cached = this.windowCache.get(cascadeId);
+        if (cached && cached.stepCount === stepCount) {
+            return cached.window;
+        }
+        try {
             const metadata = await this.request<ServerGeneratorMetadataResponse>(
                 'GetCascadeTrajectoryGeneratorMetadata', { ...REQUEST_METADATA, cascadeId });
             if (metadata.statusCode !== 200) {
@@ -99,25 +161,73 @@ export class ContextService implements IContextService {
             }
             const latest = ContextService.latestWindow(metadata.data);
             if (!latest) return null;
-            this.cached = { cascadeId, title, stepCount, running, ...latest };
-            return this.cached;
+            this.windowCache.set(cascadeId, { stepCount, window: latest });
+            return latest;
         } catch (e) {
-            debugLog(`Conversation context request failed: ${e instanceof Error ? e.message : String(e)}`);
+            if (propagateFailure) throw e;
+            debugLog(`Agent context metadata failed for ${cascadeId}: ${e instanceof Error ? e.message : String(e)}`);
             return null;
         }
     }
 
-    /** The most recently modified top-level conversation */
+    private static isSubagent(summary: ServerTrajectorySummary): boolean {
+        return Boolean(summary.trajectoryMetadata?.parentConversationId)
+            || (summary.trajectoryMetadata?.nestingDepth ?? 0) > 0;
+    }
+
+    private static agentLabel(cascadeId: string, summary: ServerTrajectorySummary): string {
+        return summary.trajectoryMetadata?.subagentSpec?.role
+            || summary.summary
+            || summary.trajectoryMetadata?.agentScript?.name
+            || summary.trajectoryMetadata?.subagentSpec?.typeName
+            || cascadeId.slice(0, 8);
+    }
+
+    /** The most recently modified top-level conversation (falls back to any cascade only if none exist) */
     private static pickCurrent(summaries: Record<string, ServerTrajectorySummary>): [string, ServerTrajectorySummary] | null {
-        let best: [string, ServerTrajectorySummary] | null = null;
-        for (const entry of Object.entries(summaries)) {
-            const type = entry[1].trajectoryType;
-            if (type !== undefined && type !== CASCADE_TYPE) continue;
-            const modified = Date.parse(entry[1].lastModifiedTime ?? '') || 0;
-            const bestModified = best ? Date.parse(best[1].lastModifiedTime ?? '') || 0 : -1;
-            if (modified > bestModified) best = entry;
+        const cascades = Object.entries(summaries).filter(([, summary]) => {
+            const type = summary.trajectoryType;
+            return type === undefined || type === CASCADE_TYPE;
+        });
+        if (cascades.length === 0) return null;
+
+        const topLevel = cascades.filter(([, summary]) => !ContextService.isSubagent(summary));
+        const pool = topLevel.length > 0 ? topLevel : cascades;
+        let best: [string, ServerTrajectorySummary] = pool[0];
+        let bestModified = Date.parse(best[1].lastModifiedTime ?? '') || 0;
+        for (let i = 1; i < pool.length; i++) {
+            const modified = Date.parse(pool[i][1].lastModifiedTime ?? '') || 0;
+            if (modified > bestModified) {
+                best = pool[i];
+                bestModified = modified;
+            }
         }
         return best;
+    }
+
+    /** Subagents of the active conversation plus other parallel running conversations */
+    private static pickAgents(
+        summaries: Record<string, ServerTrajectorySummary>,
+        primaryId: string
+    ): [string, ServerTrajectorySummary][] {
+        const candidates = Object.entries(summaries).filter(([id, summary]) => {
+            if (id === primaryId || summary.killed) return false;
+            const type = summary.trajectoryType;
+            if (type !== undefined && type !== CASCADE_TYPE) return false;
+            const meta = summary.trajectoryMetadata;
+            const belongsToPrimary = meta?.rootConversationId === primaryId || meta?.parentConversationId === primaryId;
+            const isParallelRunning = !ContextService.isSubagent(summary) && summary.status === RUNNING_STATUS;
+            return belongsToPrimary || isParallelRunning;
+        });
+
+        candidates.sort(([, a], [, b]) => {
+            const aRun = a.status === RUNNING_STATUS ? 1 : 0;
+            const bRun = b.status === RUNNING_STATUS ? 1 : 0;
+            if (bRun !== aRun) return bRun - aRun;
+            return (Date.parse(b.lastModifiedTime ?? '') || 0) - (Date.parse(a.lastModifiedTime ?? '') || 0);
+        });
+
+        return candidates.slice(0, MAX_EXTRA_AGENTS);
     }
 
     /** Context window of the last model call that reports one */

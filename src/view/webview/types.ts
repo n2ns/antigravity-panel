@@ -142,6 +142,18 @@ export interface WeeklyUsageData {
   previousTotal: number | null;
 }
 
+/** Subagent or parallel agent context summary (mirrors AgentContextViewData in the view model) */
+export interface AgentContextViewData {
+  label: string;
+  isSubagent: boolean;
+  running: boolean;
+  model: string;
+  usedTokens: number;
+  maxTokens: number;
+  percent: number;
+  compressedAt: number | null;
+}
+
 /** Context window of the current conversation (mirrors ContextViewData in the view model) */
 export interface ContextViewData {
   title: string;
@@ -151,6 +163,7 @@ export interface ContextViewData {
   percent: number;
   warningThreshold: number;
   compressedAt: number | null;
+  agents?: AgentContextViewData[];
 }
 
 export interface WebviewStateUpdate {

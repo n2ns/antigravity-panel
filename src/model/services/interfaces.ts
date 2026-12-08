@@ -246,6 +246,21 @@ export interface IStorageService {
 
 // ==================== Context Service ====================
 
+/** Context window summary for a subagent or parallel running agent */
+export interface AgentContextSummary {
+    cascadeId: string;
+    /** Display label (role, title, agent script, or short id) */
+    label: string;
+    isSubagent: boolean;
+    parentCascadeId?: string;
+    running: boolean;
+    usedTokens: number;
+    maxTokens: number;
+    model: string;
+    checkpointIndex: number;
+    truncated: boolean;
+}
+
 /** Context window of the most recently active conversation, as reported by the Language Server */
 export interface ConversationContext {
     cascadeId: string;
@@ -262,6 +277,8 @@ export interface ConversationContext {
     checkpointIndex: number;
     /** The latest call hit the context limit (truncationReason was set) */
     truncated: boolean;
+    /** Subagents of this conversation and other parallel running agents, when present */
+    agents?: AgentContextSummary[];
 }
 
 /** Context service - reads the conversation context window from the Language Server */

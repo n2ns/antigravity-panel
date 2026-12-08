@@ -155,6 +155,62 @@ sidebar-footer {
     color: var(--vscode-editorWarning-foreground, #cca700);
 }
 
+.context-card .context-agents {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    flex: 0 0 100%;
+    padding-top: 8px;
+    border-top: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.12));
+}
+
+.context-card .context-agent-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.context-card .context-agent-header {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.72rem;
+}
+
+.context-card .context-agent-status {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--vscode-descriptionForeground);
+    opacity: 0.6;
+}
+
+.context-card .context-agent-status.running {
+    background: var(--vscode-charts-green, #89d185);
+    opacity: 1;
+}
+
+.context-card .context-agent-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--vscode-foreground);
+}
+
+.context-card .context-agent-value {
+    flex-shrink: 0;
+    color: var(--vscode-descriptionForeground);
+    font-variant-numeric: tabular-nums;
+}
+
+.context-card .context-agent-progress {
+    height: 3px;
+}
+
 /* User Info Card Styles */
 .user-info-card {
     padding: 10px 14px;
