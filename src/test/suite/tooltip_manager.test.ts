@@ -216,4 +216,31 @@ suite('TooltipManager Test Suite', () => {
 
         manager.dispose();
     });
+
+    test('#8 should hide tooltip on capture-phase scroll and remove scroll listener on dispose', () => {
+        const docScrollListeners: Array<{ type: string; cb: Function; capture: unknown }> = [];
+        const doc = (global as any).document;
+        doc.addEventListener = (type: string, cb: Function, capture: unknown) => {
+            docScrollListeners.push({ type, cb, capture });
+        };
+        doc.removeEventListener = (type: string, cb: Function, capture: unknown) => {
+            const idx = docScrollListeners.findIndex(l => l.type === type && l.cb === cb && l.capture === capture);
+            if (idx !== -1) docScrollListeners.splice(idx, 1);
+        };
+
+        const manager = new TooltipManager();
+        const scrollEntry = docScrollListeners.find(l => l.type === 'scroll' && l.capture === true);
+        assert.ok(scrollEntry, 'Capture-phase scroll listener should be registered on document');
+
+        const tooltipEl = createdElements[0];
+        eventListeners.get('mouseover')!({ target: mockElement });
+        assert.strictEqual(tooltipEl.style.visibility, 'visible');
+
+        scrollEntry!.cb();
+        assert.strictEqual(tooltipEl.style.visibility, 'hidden');
+        assert.strictEqual(tooltipEl.style.opacity, '0');
+
+        manager.dispose();
+        assert.strictEqual(docScrollListeners.filter(l => l.type === 'scroll').length, 0, 'Scroll listener must be removed on dispose');
+    });
 });

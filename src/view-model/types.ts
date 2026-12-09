@@ -94,7 +94,7 @@ export interface WeeklyUsageData {
 }
 
 /** Usage bucket projected for the Webview */
-export interface UsageChartBucket {
+interface UsageChartBucket {
     endTime: number;
     items: { groupId: string; usage: number; color: string }[];
 }
@@ -132,13 +132,13 @@ export interface CacheViewState {
 // ==================== Tree View State ====================
 
 /** File item for tree view */
-export interface TreeFileItem {
+interface TreeFileItem {
     name: string;
     path: string;
 }
 
 /** Folder item for tree view */
-export interface TreeFolderItem {
+interface TreeFolderItem {
     id: string;
     label: string;
     size: string;

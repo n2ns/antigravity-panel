@@ -16,23 +16,17 @@ export type {
     FlowCreditsInfo,
     TokenUsageInfo,
     QuotaSnapshot,
-    WeeklyLimitInfo,
     QuotaBucketInfo,
     UserInfo,
     UserCredit,
 
     // Process Detection Related
     LanguageServerInfo,
-    DetectOptions,
-    ProcessInfo,
-    PlatformStrategy,
 
     // Cache Related
     BrainTask,
+    CodeContext,
     CacheInfo,
-
-    // Configuration Related
-    TfaConfig,
 
     // Callback Types
     QuotaUpdateCallback,
@@ -40,15 +34,6 @@ export type {
 } from '../../shared/utils/types';
 
 // ==================== Additional Entities ====================
-
-/** Code context (project) metadata */
-export interface CodeContext {
-    id: string;
-    name: string;
-    size: number;
-    /** Most recent mtime across all files in the context group (epoch ms) */
-    lastModified?: number;
-}
 
 /** File item for tree views */
 export interface FileItem {

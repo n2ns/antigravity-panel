@@ -168,6 +168,7 @@ export class ConnectionService<D extends ServerDetector = ServerDetector> {
         if (this.disposed) return 'failed';
         const gen = this.generation;
         const result = await this.deps.refreshQuota();
+        if (this.isStale(gen)) return result;
         if (result === 'failed') {
             void this.reconnect({ supersede: this.inFlightBackground });
         } else if (result === 'ok' && this.inFlight && this.inFlightBackground) {

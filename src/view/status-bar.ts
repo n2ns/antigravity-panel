@@ -49,6 +49,11 @@ export class StatusBarManager implements vscode.Disposable {
     }
 
     showLoading(): void {
+        const config = this.configManager.getConfig();
+        if (!config["status.showQuota"] && !config["status.showCache"]) {
+            this.item.hide();
+            return;
+        }
         this.item.text = "$(sync~spin) TFA";
         this.item.tooltip = "Antigravity Panel: Detecting...";
         this.item.show();
@@ -161,6 +166,11 @@ export class StatusBarManager implements vscode.Disposable {
 
             // Build markdown table rows for each visible group
             visibleGroups.forEach(g => {
+                if (g.fiveHourDisabled && g.weekly) {
+                    const weeklyEmoji = this.getStatusEmoji(g.weekly.percentage, warningThreshold, criticalThreshold);
+                    tooltipRows.push(`| ${weeklyEmoji} ${g.label} ${vscode.l10n.t('Weekly')} | ${g.weekly.percentage}% |  | ⏱ ${g.weekly.resetTime} |`);
+                    return;
+                }
                 const emoji = this.getStatusEmoji(g.percentage, warningThreshold, criticalThreshold);
                 tooltipRows.push(`| ${emoji} ${g.label} | ${g.percentage}% |  | ⏱ ${g.resetTime} |`);
                 if (g.weekly) {

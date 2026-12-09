@@ -418,8 +418,8 @@ suite('AppViewModel Test Suite', () => {
                 label: 'Gemini 3 Flash',
                 remainingPercentage: 50,
                 isExhausted: false,
-                resetTime: new Date(),
-                timeUntilReset: '1h'
+                resetTime: new Date(Date.now() + 3600000),
+                timeUntilReset: '1h 0m'
             }]
         };
         mockQuota.fetchQuota = async () => snapshot;
@@ -446,7 +446,7 @@ suite('AppViewModel Test Suite', () => {
                     remainingPercentage: 55,
                     isExhausted: false,
                     resetTime: new Date(Date.now() + 2 * 3600000),
-                    timeUntilReset: '2h'
+                    timeUntilReset: '2h 0m'
                 },
                 {
                     modelId: 'MODEL_PLACEHOLDER_M47',
@@ -464,7 +464,7 @@ suite('AppViewModel Test Suite', () => {
         const geminiPool = vm.getState().quota.groups.find(group => group.id === 'gemini');
         assert.ok(geminiPool?.hasData);
         assert.strictEqual(geminiPool.remaining, 55);
-        assert.strictEqual(geminiPool.resetTime, '2h');
+        assert.strictEqual(geminiPool.resetTime, '2h 0m');
         assert.deepStrictEqual(recordedUsage, { gemini: 55 });
         assert.strictEqual(vm.getState().quota.displayItems.filter(item => item.hasData).length, 1);
         assert.deepStrictEqual(vm.getStatusBarData().allGroups.map(group => group.id), ['gemini']);
@@ -630,8 +630,8 @@ suite('AppViewModel Test Suite', () => {
                 label: 'Gemini 3 Flash',
                 remainingPercentage,
                 isExhausted: false,
-                resetTime: new Date(),
-                timeUntilReset: '1h'
+                resetTime: new Date(Date.now() + 3600000),
+                timeUntilReset: '1h 0m'
             }]
         });
 
@@ -707,11 +707,12 @@ suite('AppViewModel Test Suite', () => {
 
     test('should detect active group based on consumption', async () => {
         // First update: 100%
+        const futureReset = new Date(Date.now() + 3600000);
         mockQuota.fetchQuota = async () => ({
             timestamp: new Date(),
             models: [
-                { modelId: 'gpt-4', label: 'GPT-4', remainingPercentage: 100, isExhausted: false, resetTime: new Date(), timeUntilReset: '' },
-                { modelId: 'claude-3-sonnet', label: 'Claude', remainingPercentage: 100, isExhausted: false, resetTime: new Date(), timeUntilReset: '' }
+                { modelId: 'gpt-4', label: 'GPT-4', remainingPercentage: 100, isExhausted: false, resetTime: futureReset, timeUntilReset: '1h 0m' },
+                { modelId: 'claude-3-sonnet', label: 'Claude', remainingPercentage: 100, isExhausted: false, resetTime: futureReset, timeUntilReset: '1h 0m' }
             ]
         });
         await vm.refreshQuota();
@@ -720,8 +721,8 @@ suite('AppViewModel Test Suite', () => {
         mockQuota.fetchQuota = async () => ({
             timestamp: new Date(),
             models: [
-                { modelId: 'gpt-4', label: 'GPT-4', remainingPercentage: 100, isExhausted: false, resetTime: new Date(), timeUntilReset: '' },
-                { modelId: 'claude-3-sonnet', label: 'Claude', remainingPercentage: 90, isExhausted: false, resetTime: new Date(), timeUntilReset: '' }
+                { modelId: 'gpt-4', label: 'GPT-4', remainingPercentage: 100, isExhausted: false, resetTime: futureReset, timeUntilReset: '1h 0m' },
+                { modelId: 'claude-3-sonnet', label: 'Claude', remainingPercentage: 90, isExhausted: false, resetTime: futureReset, timeUntilReset: '1h 0m' }
             ]
         });
         await vm.refreshQuota();
@@ -747,7 +748,7 @@ suite('AppViewModel Test Suite', () => {
                     remainingPercentage: 45,
                     isExhausted: false,
                     resetTime: gptReset,
-                    timeUntilReset: '2d'
+                    timeUntilReset: '2d 0h'
                 },
                 {
                     modelId: 'MODEL_PLACEHOLDER_M35',
@@ -764,7 +765,7 @@ suite('AppViewModel Test Suite', () => {
         const claudeG = state.quota.groups.find(g => g.id === 'non-google');
         assert.ok(claudeG?.hasData, 'shared pool should have data');
         assert.strictEqual(claudeG!.remaining, 45, 'Claude pool should use pool minimum');
-        assert.strictEqual(claudeG!.resetTime, '2d');
+        assert.strictEqual(claudeG!.resetTime, '2d 0h');
     });
 
     test('deleteTask should call service and refresh', async () => {
@@ -1451,8 +1452,8 @@ suite('AppViewModel Test Suite', () => {
                 label: 'Gemini 3 Flash',
                 remainingPercentage,
                 isExhausted: false,
-                resetTime: new Date(),
-                timeUntilReset: '1h'
+                resetTime: new Date(Date.now() + 3600000),
+                timeUntilReset: '1h 0m'
             }]
         });
 
@@ -2458,5 +2459,66 @@ suite('AppViewModel Test Suite', () => {
         mockCache.cleanCache = async () => ({ deletedCount: 1, deletedConversationCount: 0, freedBytes: 10, failedCount: 0 });
         await vm.performAutoClean();
         assert.deepStrictEqual(vm.getState().tree.tasks.folders[0].files, [{ name: 'after-auto.md', path: '/brain/t1/after-auto.md' }]);
+    });
+
+    test('#10 formatRunwayDuration handles rounding boundaries without overflow (0m, 60m, 24h, 7d, 1w 7d)', () => {
+        const fmt = (vm as unknown as { formatRunwayDuration(hours: number): string }).formatRunwayDuration.bind(vm);
+        assert.strictEqual(fmt(0.001), '~1m');
+        assert.strictEqual(fmt(0.995), '~1h');
+        assert.strictEqual(fmt(23.6), '~1d');
+        assert.strictEqual(fmt(6.6 * 24), '~1w');
+        assert.strictEqual(fmt(13.6 * 24), '~2w');
+    });
+
+    test('#11 getHoursUntilResetForGroup returns null when non-disabled fiveHour bucket has missing or past resetDate', () => {
+        const now = Date.now();
+        const vmInternal = vm as unknown as {
+            _lastSnapshot: QuotaSnapshot | null;
+            getHoursUntilResetForGroup(groupId: string): number | null;
+        };
+        const snapshot: QuotaSnapshot = {
+            timestamp: new Date(now),
+            fiveHourLimits: [{
+                bucketId: 'gemini-5h',
+                remainingPercentage: 80,
+                disabled: false,
+                resetTime: new Date(now - 60_000)
+            }],
+            models: [{
+                modelId: 'MODEL_PLACEHOLDER_M47',
+                label: 'Gemini 3 Flash',
+                remainingPercentage: 80,
+                isExhausted: false,
+                resetTime: new Date(now + 48 * 3600_000),
+                timeUntilReset: '2d'
+            }]
+        };
+        vmInternal._lastSnapshot = snapshot;
+        assert.strictEqual(vmInternal.getHoursUntilResetForGroup('gemini'), null);
+
+        snapshot.fiveHourLimits![0].resetTime = undefined;
+        assert.strictEqual(vmInternal.getHoursUntilResetForGroup('gemini'), null);
+    });
+
+    test('#12 aggregateGroups recomputes resetTime from resetDate on model-fallback cache restore', () => {
+        const past = new Date(Date.now() - 5 * 60_000);
+        const snapshot: QuotaSnapshot = {
+            timestamp: new Date(Date.now() - 3 * 3600_000),
+            models: [{
+                modelId: 'MODEL_PLACEHOLDER_M47',
+                label: 'Gemini 3 Flash',
+                remainingPercentage: 40,
+                isExhausted: false,
+                resetTime: past,
+                timeUntilReset: '3h 0m'
+            }]
+        };
+        mockStorage.getLastViewState = <T>() => vm.getState().quota as T;
+        mockStorage.getLastSnapshot = <T>() => snapshot as T;
+        assert.strictEqual(vm.restoreFromCache(), true);
+
+        const gemini = vm.getState().quota.groups.find(g => g.id === 'gemini');
+        assert.strictEqual(gemini?.resetTime, 'Ready');
+        assert.strictEqual(gemini?.remaining, 100);
     });
 });

@@ -9,6 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import * as vscode from 'vscode';
+import * as commitModule from '../../commitMessageClaude';
 import {
     truncateDiff, buildClaudePrompt, parseLLMResponse, detectApiFormat, isLocalEndpointUrl, callLLMApi, getStagedDiff,
     applyCommitMessageToScm, getWorkspaceRoot
@@ -242,6 +243,34 @@ suite('Commit Message Claude Test Suite', () => {
 
             assert.strictEqual(result.success, true);
             assert.strictEqual(result.message, 'feat: from chat');
+        });
+
+        test('#4 rejects whitespace-only content across all response formats', () => {
+            for (const payload of [
+                { response: '   \n\t  ' },
+                { content: [{ type: 'text', text: '  \n ' }] },
+                { choices: [{ message: { content: '\t \n' } }] },
+                { message: { content: '   ' } },
+            ]) {
+                const res = parseLLMResponse(payload);
+                assert.strictEqual(res.success, false, `Expected failure for payload ${JSON.stringify(payload)}`);
+            }
+        });
+    });
+
+    suite('#13 clampMaxDiffChars', () => {
+        test('clamps out-of-range values to [1000, 200000] and falls back to 80000 on non-finite input', () => {
+            const clamp = (commitModule as unknown as { clampMaxDiffChars?: (v: unknown) => number }).clampMaxDiffChars;
+            assert.strictEqual(typeof clamp, 'function', 'clampMaxDiffChars should be exported');
+            assert.strictEqual(clamp!(-50), 1000);
+            assert.strictEqual(clamp!(500), 1000);
+            assert.strictEqual(clamp!(999999), 200000);
+            assert.strictEqual(clamp!(12345.9), 12345);
+            assert.strictEqual(clamp!(NaN), 80000);
+            assert.strictEqual(clamp!(Infinity), 80000);
+            assert.strictEqual(clamp!(undefined), 80000);
+            assert.strictEqual(clamp!('5000'), 80000);
+            assert.strictEqual(clamp!(50000), 50000);
         });
     });
 

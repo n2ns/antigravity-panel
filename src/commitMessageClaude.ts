@@ -259,13 +259,18 @@ export function parseLLMResponse(response: LLMResponse): { success: boolean; mes
     }
 
     // Ollama format: { response: "..." }
-    if (response.response && typeof response.response === 'string') {
-        return { success: true, message: response.response.trim() };
+    if (typeof response.response === 'string') {
+        const trimmed = response.response.trim();
+        if (trimmed) {
+            return { success: true, message: trimmed };
+        }
     }
 
     // Anthropic format: { content: [{ type: "text", text: "..." }] }
     if (response.content && Array.isArray(response.content) && response.content.length > 0) {
-        const textContent = response.content.find((c: { type: string; text?: string }) => c.type === 'text');
+        const textContent = response.content.find(
+            (c: { type: string; text?: string }) => c.type === 'text' && typeof c.text === 'string' && c.text.trim().length > 0
+        );
         if (textContent?.text) {
             return { success: true, message: textContent.text.trim() };
         }
@@ -274,14 +279,20 @@ export function parseLLMResponse(response: LLMResponse): { success: boolean; mes
     // OpenAI format: { choices: [{ message: { content: "..." } }] }
     if (response.choices && Array.isArray(response.choices) && response.choices.length > 0) {
         const content = response.choices[0]?.message?.content;
-        if (content) {
-            return { success: true, message: content.trim() };
+        if (typeof content === 'string') {
+            const trimmed = content.trim();
+            if (trimmed) {
+                return { success: true, message: trimmed };
+            }
         }
     }
 
     // Ollama /api/chat format: { message: { content: "..." } }
-    if (response.message?.content && typeof response.message.content === 'string') {
-        return { success: true, message: response.message.content.trim() };
+    if (typeof response.message?.content === 'string') {
+        const trimmed = response.message.content.trim();
+        if (trimmed) {
+            return { success: true, message: trimmed };
+        }
     }
 
     return { success: false, error: 'Unable to parse LLM response' };
@@ -553,13 +564,21 @@ async function setApiKey(context: vscode.ExtensionContext, apiKey: string): Prom
     await context.secrets.store(API_KEY_SECRET_KEY, apiKey);
 }
 
+/** Clamp commitMessageClaude.maxDiffChars to package.json schema bounds [1000, 200000]. */
+export function clampMaxDiffChars(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return 80000;
+    }
+    return Math.min(Math.max(Math.floor(value), 1000), 200000);
+}
+
 /**
  * Main command handler: Generate commit message using Local LLM
  */
 export async function generateCommitMessageCommand(context: vscode.ExtensionContext): Promise<void> {
     const config = vscode.workspace.getConfiguration('tfa');
     const model = config.get<string>('commitMessageClaude.model', 'llama3.2');
-    const maxDiffChars = config.get<number>('commitMessageClaude.maxDiffChars', 80000);
+    const maxDiffChars = clampMaxDiffChars(config.get<number>('commitMessageClaude.maxDiffChars', 80000));
     const format = config.get<'conventional' | 'simple'>('commitMessageClaude.format', 'conventional');
     const endpoint = config.get<string>('commitMessageClaude.endpoint', DEFAULT_ENDPOINT);
 

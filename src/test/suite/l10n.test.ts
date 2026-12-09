@@ -121,4 +121,16 @@ suite('Localization Alignment Test Suite', () => {
         const manifestKeys = checkL10n.extractManifestNlsKeys(`{ "description": "%config.foo.description%" }`);
         assert.deepStrictEqual(manifestKeys, ['config.foo.description']);
     });
+
+    test('#14 check_l10n unescapes backslashes before quotes in single-quoted keys and detects orphan keys', () => {
+        const projectRoot = path.resolve(__dirname, '../../../');
+        const checkL10n = require(path.join(projectRoot, 'scripts', 'check_l10n.js'));
+
+        const sourceKeys = checkL10n.extractSourceL10nKeys(`vscode.l10n.t('path \\\\ "quoted"')`);
+        assert.deepStrictEqual(sourceKeys, ['path \\ "quoted"']);
+
+        assert.strictEqual(typeof checkL10n.findOrphanKeys, 'function');
+        const orphans = checkL10n.findOrphanKeys({ usedKey: 'Used', unusedKey: 'Unused' }, new Set(['usedKey']));
+        assert.deepStrictEqual(orphans, ['unusedKey']);
+    });
 });

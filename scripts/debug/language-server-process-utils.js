@@ -2,6 +2,25 @@ const { exec } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const NON_USER_PROFILES = new Set(['all users', 'default', 'default user', 'public', 'desktop.ini']);
+
+function getWslAutomountRoot() {
+    try {
+        const conf = fs.readFileSync('/etc/wsl.conf', 'utf8');
+        const automountSection = conf
+            .split(/^[ \t]*\[/m)
+            .find(section => section.startsWith('automount]'));
+        const match = automountSection && automountSection.match(/^\s*root\s*=\s*(?:"([^"]+)"|([^\s#]+))/m);
+        if (match) {
+            const root = (match[1] ?? match[2]).replace(/\/+$/, '') || '/';
+            if (root.startsWith('/')) return root;
+        }
+    } catch {
+        // ignore missing wsl.conf
+    }
+    return '/mnt';
+}
+
 const { isWsl, findWindowsGeminiRootFromWsl } = (() => {
     // Keep debug scripts runnable directly without building dist/ if needed
     return {
@@ -15,20 +34,27 @@ const { isWsl, findWindowsGeminiRootFromWsl } = (() => {
             }
         },
         findWindowsGeminiRootFromWsl: () => {
-            const mountRoot = '/mnt';
+            const mountRoot = getWslAutomountRoot();
             let drives = [];
             try {
                 drives = fs.readdirSync(mountRoot).filter(n => /^[a-z]$/i.test(n));
             } catch {
                 return null;
             }
+            drives = [
+                ...drives.filter(d => d.toLowerCase() === 'c'),
+                ...drives.filter(d => d.toLowerCase() !== 'c'),
+            ];
             for (const drive of drives) {
                 const usersDir = path.posix.join(mountRoot, drive, 'Users');
                 try {
-                    for (const name of fs.readdirSync(usersDir)) {
-                        const candidate = path.posix.join(usersDir, name, '.gemini');
-                        if (fs.existsSync(candidate)) return candidate;
-                    }
+                    const candidates = fs.readdirSync(usersDir)
+                        .filter(name => !NON_USER_PROFILES.has(name.toLowerCase()))
+                        .map(name => path.posix.join(usersDir, name, '.gemini'))
+                        .filter(candidate => fs.existsSync(candidate));
+                    if (candidates.length === 0) continue;
+                    const withConfig = candidates.find(c => fs.existsSync(path.posix.join(c, 'antigravity')));
+                    return withConfig || candidates[0];
                 } catch {
                     // ignore
                 }
@@ -106,12 +132,39 @@ async function listLanguageServerProcesses() {
 
 function extractArgument(commandLine, argumentName) {
     const escapedName = argumentName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const pattern = new RegExp(
-        `(?:^|\\s)--${escapedName}(?:=|\\s+)(?:"([^"]*)"|'([^']*)'|([^\\s]+))(?=\\s|$)`,
-        'i'
-    );
-    const match = commandLine.match(pattern);
-    return match ? (match[1] ?? match[2] ?? match[3] ?? null) : null;
+    const startPattern = new RegExp(`(?:^|\\s)(["']?)--${escapedName}(=|\\s+)`, 'gi');
+
+    let match;
+    while ((match = startPattern.exec(commandLine)) !== null) {
+        const outerQuote = match[1];
+        const separator = match[2];
+        const valueStart = match.index + match[0].length;
+
+        if (outerQuote) {
+            if (separator !== '=') continue;
+            const closeIdx = commandLine.indexOf(outerQuote, valueStart);
+            if (closeIdx <= valueStart) continue;
+            const after = commandLine[closeIdx + 1];
+            if (after !== undefined && !/\s/.test(after)) continue;
+            return commandLine.slice(valueStart, closeIdx);
+        }
+
+        const firstChar = commandLine[valueStart];
+        if (firstChar === '"' || firstChar === "'") {
+            const closeIdx = commandLine.indexOf(firstChar, valueStart + 1);
+            if (closeIdx <= valueStart + 1) continue;
+            const after = commandLine[closeIdx + 1];
+            if (after !== undefined && !/\s/.test(after)) continue;
+            return commandLine.slice(valueStart + 1, closeIdx);
+        }
+
+        const tail = commandLine.slice(valueStart);
+        const nextFlagMatch = /\s+(?:["']?--[a-zA-Z0-9]|-[a-zA-Z](?:[\s=]|$))/.exec(tail);
+        const raw = (nextFlagMatch ? tail.slice(0, nextFlagMatch.index) : tail).trim();
+        if (raw) return raw;
+    }
+
+    return null;
 }
 
 function getDefaultGeminiRoots() {
@@ -156,15 +209,29 @@ function readHubDiscovery(commandLine, pid, geminiRoots = getDefaultGeminiRoots(
         const daemonDir = path.join(root, appDataDir, 'daemon');
         if (hubPort > 0) {
             const directPath = path.join(daemonDir, `hub_${hubPort}.json`);
-            if (fs.existsSync(directPath)) {
-                const parsed = parseHubDiscovery(fs.readFileSync(directPath, 'utf8'), pid);
-                if (parsed) return parsed;
+            try {
+                if (fs.existsSync(directPath)) {
+                    const parsed = parseHubDiscovery(fs.readFileSync(directPath, 'utf8'), pid);
+                    if (parsed) return parsed;
+                }
+            } catch {
+                // ignore transient/unreadable discovery file
             }
         }
-        if (pid > 0 && fs.existsSync(daemonDir)) {
-            for (const file of fs.readdirSync(daemonDir).filter(f => /^hub_\d+\.json$/.test(f))) {
-                const parsed = parseHubDiscovery(fs.readFileSync(path.join(daemonDir, file), 'utf8'), pid);
-                if (parsed && parsed.pid === pid) return parsed;
+        if (pid > 0) {
+            try {
+                if (fs.existsSync(daemonDir)) {
+                    for (const file of fs.readdirSync(daemonDir).filter(f => /^hub_\d+\.json$/.test(f))) {
+                        try {
+                            const parsed = parseHubDiscovery(fs.readFileSync(path.join(daemonDir, file), 'utf8'), pid);
+                            if (parsed && parsed.pid === pid) return parsed;
+                        } catch {
+                            // ignore transient/unreadable discovery file
+                        }
+                    }
+                }
+            } catch {
+                // ignore unreadable daemon directory
             }
         }
     }

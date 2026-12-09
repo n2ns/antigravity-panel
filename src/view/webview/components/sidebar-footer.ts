@@ -109,6 +109,8 @@ export class SidebarFooter extends LitElement {
       }
     }
 
+    if (!cdpLine && !commandText && !actionText) return nothing;
+
     return html`
       <div class="action-row auto-accept-status">
         ${cdpLine ? html`

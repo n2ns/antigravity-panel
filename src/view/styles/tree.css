@@ -100,8 +100,7 @@
     cursor: pointer;
 }
 
-.folder-delete.codicon,
-.codicon.folder-delete {
+.folder-delete.codicon {
     font-size: 0.8em !important;
 }
 
@@ -229,5 +228,3 @@
 .sort-btn .codicon {
     font-size: 12px !important;
 }
-
-

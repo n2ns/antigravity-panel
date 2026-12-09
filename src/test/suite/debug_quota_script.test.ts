@@ -10,9 +10,10 @@ const { discoverListeningPorts } = require(
     discoverListeningPorts(pid: number): Promise<number[]>;
 };
 
-const { parseUnixProcessList, readHubDiscovery } = require(
+const { extractArgument, parseUnixProcessList, readHubDiscovery } = require(
     path.resolve(process.cwd(), 'scripts/debug/language-server-process-utils.js')
 ) as {
+    extractArgument(commandLine: string, argumentName: string): string | null;
     parseUnixProcessList(stdout: string): { pid: number; ppid: number; commandLine: string }[];
     readHubDiscovery(
         commandLine: string,
@@ -109,6 +110,40 @@ suite('Debug Quota Script Test Suite', () => {
             const mismatch = readHubDiscovery(cmd, 999999, [tmpRoot]);
             assert.strictEqual(mismatch, null);
         } finally {
+            fs.rmSync(tmpRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('#14 extractArgument handles outer-quoted and space-containing values and readHubDiscovery tolerates unreadable files', () => {
+        assert.strictEqual(
+            extractArgument('agy.exe "--csrf_token=abc-123" "--add_dir=C:\\Program Files\\App"', 'csrf_token'),
+            'abc-123',
+        );
+        assert.strictEqual(
+            extractArgument('/opt/agy --app_data_dir=antigravity --add-dir=/home/my user/work --csrf_token=xyz', 'add-dir'),
+            '/home/my user/work',
+        );
+
+        const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-hub-err-'));
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const cjsFs = require('fs') as typeof import('fs');
+        const origReadFileSync = cjsFs.readFileSync;
+        try {
+            const daemonDir = path.join(tmpRoot, 'antigravity', 'daemon');
+            fs.mkdirSync(daemonDir, { recursive: true });
+            fs.writeFileSync(path.join(daemonDir, 'hub_38107.json'), '{}', 'utf8');
+
+            cjsFs.readFileSync = ((p: fs.PathOrFileDescriptor, options?: unknown) => {
+                if (typeof p === 'string' && p.includes('hub_38107.json')) {
+                    throw new Error('EACCES: permission denied');
+                }
+                return origReadFileSync.call(cjsFs, p, options as never);
+            }) as typeof fs.readFileSync;
+
+            const cmd = '/home/dev/.gemini/bin/agy --hub --hub-port=38107 --app_data_dir=antigravity';
+            assert.strictEqual(readHubDiscovery(cmd, 1111, [tmpRoot]), null);
+        } finally {
+            cjsFs.readFileSync = origReadFileSync;
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         }
     });

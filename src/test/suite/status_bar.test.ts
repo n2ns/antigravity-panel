@@ -504,4 +504,49 @@ suite('StatusBarManager Test Suite', () => {
         assert.ok(tooltipValue.includes('Antigravity Panel: Detecting...'), 'Tooltip must keep Detecting hint when cache arrives first');
         assert.ok(tooltipValue.includes('| 💿 Cache | 10.0 MB |'), 'Tooltip must still include cache row');
     });
+
+    test('#7 tooltip omits duplicate 5h row when group has fiveHourDisabled and weekly', () => {
+        const claudeWeeklyOnly: StatusBarGroupItem = {
+            id: 'non-google',
+            label: 'Claude',
+            shortLabel: 'Claude',
+            percentage: 40,
+            resetTime: '3d 4h',
+            fiveHourDisabled: true,
+            weekly: { percentage: 40, resetTime: '3d 4h' }
+        };
+        mockViewModel.getStatusBarData = () => ({ primary: claudeWeeklyOnly, allGroups: [claudeWeeklyOnly] });
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": true,
+            "status.showCache": false,
+            "status.showCredits": false,
+            "status.quotaWindow": "both",
+            "status.scope": "all",
+            "status.hiddenPools": [],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+
+        statusBarManager.update();
+        const tooltipValue = (mockStatusBarItem.tooltip as { value: string }).value;
+        assert.ok(tooltipValue.includes('| 🟢 Claude Weekly | 40% |'), 'Weekly tooltip row must appear');
+        assert.ok(!tooltipValue.includes('| 🟢 Claude |'), 'Duplicate 5h tooltip row must not appear when fiveHourDisabled');
+    });
+
+    test('#12 showLoading hides item when status.showQuota and status.showCache are both false', () => {
+        mockConfigManager.getConfig = () => ({
+            "status.showQuota": false,
+            "status.showCache": false,
+            "status.showCredits": false,
+            "status.quotaWindow": "5h",
+            "status.scope": "primary",
+            "status.hiddenPools": [],
+            "status.warningThreshold": 40,
+            "status.criticalThreshold": 20,
+            "dashboard.includeSecondaryModels": false
+        });
+        statusBarManager.showLoading();
+        assert.strictEqual(isShown, false);
+    });
 });

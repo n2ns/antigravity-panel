@@ -721,4 +721,24 @@ suite('CacheService Test Suite', () => {
             await assert.rejects(fs.promises.access(shmPath));
         });
     });
+
+    test('#6 getBrainTasks falls back when task.md heading line is empty (# / ##)', async () => {
+        const emptyHeadingId = u('empty-heading');
+        const dir1 = path.join(brainDir, emptyHeadingId);
+        await fs.promises.mkdir(dir1, { recursive: true });
+        await fs.promises.writeFile(path.join(dir1, 'task.md'), '#   \n');
+
+        const hashOnlySecondLineId = u('hash-with-body');
+        const dir2 = path.join(brainDir, hashOnlySecondLineId);
+        await fs.promises.mkdir(dir2, { recursive: true });
+        await fs.promises.writeFile(path.join(dir2, 'task.md'), '##\nReal body title\n');
+
+        const tasks = await cacheService.getBrainTasks();
+        const t1 = tasks.find(t => t.id === emptyHeadingId);
+        const t2 = tasks.find(t => t.id === hashOnlySecondLineId);
+        assert.ok(t1);
+        assert.strictEqual(t1!.label, emptyHeadingId);
+        assert.ok(t2);
+        assert.strictEqual(t2!.label, 'Real body title');
+    });
 });

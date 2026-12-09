@@ -549,14 +549,16 @@ export class CacheService implements ICacheService {
         try {
             const taskMdPath = path.join(taskPath, 'task.md');
             const content = await fs.promises.readFile(taskMdPath, 'utf-8');
+            const lines = content.split('\n');
             // Try to extract first line as label (usually a markdown heading)
-            const firstLine = content.split('\n')[0];
+            const firstLine = lines[0];
             if (firstLine && firstLine.startsWith('#')) {
-                return firstLine.replace(/^#+\s*/, '').trim();
+                const heading = firstLine.replace(/^#+\s*/, '').trim();
+                if (heading) return heading;
             }
-            // If no heading found, use first 50 characters of content or just full line? 
-            // Usually filenames/first lines are okay to display fully.
-            const text = content.trim().split('\n')[0];
+            const text = lines
+                .map(line => line.replace(/^#+\s*/, '').trim())
+                .find(Boolean);
             return text || fallbackId;
         } catch {
             return fallbackId;

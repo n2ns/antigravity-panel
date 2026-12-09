@@ -24,4 +24,3 @@
   - Share the message type between the extension host and Webview
   - Use discriminated unions to associate each message name with its required parameters
   - Keep complete state payloads and partial updates distinct where their semantics differ
-  - Today `WebviewStateUpdate.tasks` / `contexts` are declared as `TreeSectionState` (`collapsed`, `stats`) while the provider sends `{ expanded, folders }`, hidden by a cast in `sidebar-app.ts`; `UsageChartData.displayMinutes` / `interval` are required in the Webview type but optional in the view model

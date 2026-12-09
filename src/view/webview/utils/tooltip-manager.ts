@@ -11,6 +11,7 @@ export class TooltipManager {
     private _mutationObserver: MutationObserver | null = null;
     private readonly _mouseOverHandler = this._handleMouseOver.bind(this);
     private readonly _mouseOutHandler = this._handleMouseOut.bind(this);
+    private readonly _scrollHandler = this._handleScroll.bind(this);
 
     constructor() {
         this._tooltipEl = this._createTooltipElement();
@@ -33,6 +34,9 @@ export class TooltipManager {
     private _attachListeners(): void {
         document.body.addEventListener('mouseover', this._mouseOverHandler);
         document.body.addEventListener('mouseout', this._mouseOutHandler);
+        if (typeof document.addEventListener === 'function') {
+            document.addEventListener('scroll', this._scrollHandler, true);
+        }
         if (typeof MutationObserver !== 'undefined' && typeof Node !== 'undefined' && document.body instanceof Node) {
             this._mutationObserver = new MutationObserver(() => {
                 if (this._activeTarget && this._activeTarget.isConnected === false) {
@@ -54,12 +58,22 @@ export class TooltipManager {
     dispose(): void {
         document.body.removeEventListener('mouseover', this._mouseOverHandler);
         document.body.removeEventListener('mouseout', this._mouseOutHandler);
+        if (typeof document.removeEventListener === 'function') {
+            document.removeEventListener('scroll', this._scrollHandler, true);
+        }
         this._mutationObserver?.disconnect();
         this._mutationObserver = null;
         this._clearHideTimeout();
 
         this._activeTarget = null;
         this._tooltipEl.remove();
+    }
+
+    private _handleScroll(): void {
+        if (this._activeTarget) {
+            this._clearHideTimeout();
+            this._hideTooltip();
+        }
     }
 
     private _handleMouseOver(e: MouseEvent): void {

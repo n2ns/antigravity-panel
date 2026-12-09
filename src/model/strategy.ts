@@ -91,14 +91,7 @@ export class QuotaStrategyManager {
       if (group) return group;
     }
 
-    // 1. Exact match in configured models list (Backup)
-    for (const group of this.groups) {
-      if (group.models.some(m => m.id === modelId)) {
-        return group;
-      }
-    }
-
-    // 2. Configuration Driven Prefix/Keyword Matching (longest prefix wins)
+    // 1. Configuration Driven Prefix/Keyword Matching (longest prefix wins)
     const lowerId = modelId.toLowerCase();
     const lowerLabel = modelLabel?.toLowerCase() || '';
 
@@ -174,8 +167,7 @@ export class QuotaStrategyManager {
 
     // 4. Label Match (Fallback)
     if (modelLabel) {
-      // Pass modelId as well to allow loose matching if user put ID in modelName
-      const model = this.findModelByLabel(modelLabel, modelId);
+      const model = this.findModelByLabel(modelLabel);
       if (model) return model;
     }
 
@@ -185,21 +177,14 @@ export class QuotaStrategyManager {
   /**
    * Enhanced find model that matches logic used in getModelDisplayName
    */
-  private findModelByLabel(label: string, modelId?: string): ModelDefinition | undefined {
+  private findModelByLabel(label: string): ModelDefinition | undefined {
     const lowerLabel = label.toLowerCase();
-    const lowerId = modelId?.toLowerCase() || '';
 
     for (const group of this.groups) {
       const model = group.models.find(m => {
         const mName = m.modelName.toLowerCase();
-        // Check 1: Label contains config name as a whole token
-        if (mName === lowerLabel || containsToken(lowerLabel, mName)) return true;
-        // Check 2: Config name is the server ID (User config Tolerance).
-        // Must be exact: server IDs share numeric prefixes, so substring
-        // matching routes MODEL_PLACEHOLDER_M264 (Gemini 3.6 Flash) to
-        // MODEL_PLACEHOLDER_M26 (Claude Opus).
-        if (lowerId && lowerId === mName) return true;
-        return false;
+        // Label contains config name as a whole token
+        return mName === lowerLabel || containsToken(lowerLabel, mName);
       });
       if (model) return model;
     }

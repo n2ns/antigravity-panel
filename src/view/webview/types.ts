@@ -73,7 +73,7 @@ export interface FolderItem {
 }
 
 /** Backend tree section payload sent by AppViewModel */
-export interface BackendTreeSectionState {
+interface BackendTreeSectionState {
   expanded: boolean;
   folders: FolderItem[];
 }
@@ -103,7 +103,7 @@ export interface UserInfoData {
   tier?: string;
 }
 
-export interface UserCreditData {
+interface UserCreditData {
   creditType: string;
   creditAmount: string;
 }

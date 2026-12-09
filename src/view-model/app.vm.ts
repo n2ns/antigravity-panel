@@ -1158,16 +1158,21 @@ export class AppViewModel implements vscode.Disposable {
                 };
             }
 
+            const resetDate = this.getResetTimestamp(minModel);
+            const resetTime = resetDate !== undefined
+                ? formatTimeUntilReset(resetDate - Date.now())
+                : minModel.timeUntilReset;
+
             // UI Sync: If it's "Ready", force show 100% even if server hasn't updated the fraction yet
-            const isReady = minModel.timeUntilReset === 'Ready';
+            const isReady = resetTime === 'Ready';
             const remaining = isReady ? 100 : minModel.remainingPercentage;
 
             return {
                 id: pool.id,
                 label: pool.label,
                 remaining,
-                resetTime: minModel.timeUntilReset,
-                resetDate: this.getResetTimestamp(minModel),
+                resetTime,
+                resetDate,
                 themeColor: pool.themeColor,
                 hasData: true,
                 weekly
@@ -1193,9 +1198,12 @@ export class AppViewModel implements vscode.Disposable {
                 }
                 return null;
             }
-            if (fiveHour?.resetDate !== undefined) {
-                const ms = fiveHour.resetDate - Date.now();
-                if (!isNaN(ms) && ms > 0) return ms / 3_600_000;
+            if (fiveHour) {
+                if (fiveHour.resetDate !== undefined) {
+                    const ms = fiveHour.resetDate - Date.now();
+                    if (!isNaN(ms) && ms > 0) return ms / 3_600_000;
+                }
+                return null;
             }
         }
         if (!this._lastSnapshot.models?.length) return null;
@@ -1282,18 +1290,20 @@ export class AppViewModel implements vscode.Disposable {
     /** Human-readable runway for the usage chart when burn rate would exhaust quota before reset. */
     private formatRunwayDuration(hours: number): string {
         if (hours < 1) {
-            return `~${Math.round(hours * 60)}m`;
+            const mins = Math.max(1, Math.round(hours * 60));
+            return mins < 60 ? `~${mins}m` : '~1h';
         }
-        if (hours < 24) {
-            return `~${Math.round(hours)}h`;
+        const roundedHours = Math.round(hours);
+        if (roundedHours < 24) {
+            return `~${roundedHours}h`;
         }
-        const days = hours / 24;
-        if (days < 7) {
-            return `~${Math.round(days)}d`;
+        const roundedDays = Math.round(hours / 24);
+        if (roundedDays < 7) {
+            return `~${roundedDays}d`;
         }
-        const weeks = Math.floor(days / 7);
-        const remDays = Math.round(days - weeks * 7);
-        if (remDays <= 0) {
+        const weeks = Math.floor(roundedDays / 7);
+        const remDays = roundedDays % 7;
+        if (remDays === 0) {
             return `~${weeks}w`;
         }
         return `~${weeks}w ${remDays}d`;

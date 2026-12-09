@@ -138,7 +138,11 @@ function extractSourceL10nKeys(sourceText) {
         if (m[1] !== undefined) {
             keys.push(JSON.parse(`"${m[1]}"`));
         } else if (m[2] !== undefined) {
-            const normalized = m[2].replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"');
+            const normalized = m[2].replace(/\\(.)|"/g, (tok, esc) => {
+                if (esc === "'") return "'";
+                if (tok === '"') return '\\"';
+                return tok;
+            });
             keys.push(JSON.parse(`"${normalized}"`));
         }
     }
@@ -156,6 +160,10 @@ function collectSourceFiles(dir) {
         }
     }
     return files;
+}
+
+function findOrphanKeys(declaredObj, usedKeys) {
+    return Object.keys(declaredObj).filter((k) => !usedKeys.has(k));
 }
 
 function main() {
@@ -178,20 +186,30 @@ function main() {
     const defaultBundle = readJson(path.join(ROOT, 'l10n', 'bundle.l10n.json'));
     const defaultNls = readJson(path.join(ROOT, 'package.nls.json'));
 
+    const usedNlsKeys = new Set();
     for (const key of extractManifestNlsKeys(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))) {
+        usedNlsKeys.add(key);
         if (!(key in defaultNls)) {
             errors.push(`package.json: %${key}% is missing from package.nls.json`);
         }
     }
+    for (const orphan of findOrphanKeys(defaultNls, usedNlsKeys)) {
+        errors.push(`package.nls.json: unused key ${JSON.stringify(orphan)} not referenced in package.json`);
+    }
 
+    const usedBundleKeys = new Set();
     for (const srcFile of collectSourceFiles(path.join(ROOT, 'src'))) {
         const rel = path.relative(ROOT, srcFile);
         const content = fs.readFileSync(srcFile, 'utf8');
         for (const key of extractSourceL10nKeys(content)) {
+            usedBundleKeys.add(key);
             if (!(key in defaultBundle)) {
                 errors.push(`${rel}: vscode.l10n.t(${JSON.stringify(key)}) is missing from l10n/bundle.l10n.json`);
             }
         }
+    }
+    for (const orphan of findOrphanKeys(defaultBundle, usedBundleKeys)) {
+        errors.push(`l10n/bundle.l10n.json: unused key ${JSON.stringify(orphan)} not referenced in src/`);
     }
 
     errors.push(...compareLocales(bundleLocales, nlsLocales));
@@ -214,4 +232,5 @@ module.exports = {
     compareLocales,
     extractManifestNlsKeys,
     extractSourceL10nKeys,
+    findOrphanKeys,
 };

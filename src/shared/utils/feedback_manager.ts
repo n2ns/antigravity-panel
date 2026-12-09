@@ -16,7 +16,6 @@ export interface DiagnosticMetadata {
     /** Antigravity product version (product.json "ideVersion", e.g. "2.1.1") */
     productVersion?: string;
     processName?: string;
-    serverResponse?: string;
     attemptDetails?: string;
     osDetailedVersion?: string;
     // Enhanced diagnostics v2
@@ -25,7 +24,6 @@ export interface DiagnosticMetadata {
     portsFromNetstat?: number;  // Ports from netstat
     protocolUsed?: string;  // Protocol used (https/http/none)
     retryCount?: number;  // Number of retry attempts
-    bootRetryCount?: number; // External boot retry attempts
     diagnosticSummary?: string; // Last related-process diagnostic output
 }
 
@@ -83,7 +81,6 @@ export class FeedbackManager {
         if (meta.diagnosticSummary) {
             diagInfo += `\n**Process Diagnostics**:\n\`\`\`\n${meta.diagnosticSummary.substring(0, 2500)}\n\`\`\`\n`;
         }
-        if (meta.serverResponse) diagInfo += `\n**Server Response**:\n\`\`\`\n${meta.serverResponse.substring(0, 500)}\n\`\`\`\n`;
 
         const body = encodeURIComponent(this.sanitizeForExternalUrl(
             `${vscode.l10n.t("**Problem Description**\n(Please briefly describe the situation under which this problem occurred, e.g., did you just upgrade the IDE?)\n\n---")}\n${diagInfo}`

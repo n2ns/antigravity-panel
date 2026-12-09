@@ -807,4 +807,40 @@ suite('ConnectionService Test Suite', () => {
         assert.strictEqual(service.isConnected, true);
         assert.deepStrictEqual(statuses.at(-1), ['connected', null]);
     });
+
+    test('#3 stale refreshNow resolving failed after a newer reconnect does not tear down connection', async () => {
+        let resolveStaleRefresh!: (r: 'ok' | 'failed') => void;
+        let interceptNextRefresh = false;
+        service.dispose();
+        service = create({
+            refreshQuota: () => {
+                refreshCalls++;
+                if (interceptNextRefresh) {
+                    interceptNextRefresh = false;
+                    return new Promise<'ok' | 'failed'>(resolve => { resolveStaleRefresh = resolve; });
+                }
+                const next = refreshResults.shift() ?? true;
+                return Promise.resolve(typeof next === 'string' ? next : next ? 'ok' : 'failed');
+            },
+        });
+        detectResults = [SERVER_A, SERVER_B, SERVER_B];
+        await service.reconnect();
+        const detectsBeforeStale = detectCalls;
+        statuses = [];
+
+        interceptNextRefresh = true;
+        const staleManual = service.refreshNow();
+        // While stale refreshQuota is in flight, a newer reconnect supersedes generation and connects to SERVER_B
+        assert.strictEqual(await service.reconnect(), true);
+        assert.strictEqual(service.isConnected, true);
+        const detectsAfterReconnect = detectCalls;
+        assert.strictEqual(detectsAfterReconnect, detectsBeforeStale + 1);
+
+        resolveStaleRefresh('failed');
+        assert.strictEqual(await staleManual, 'failed');
+        await flush();
+
+        assert.strictEqual(detectCalls, detectsAfterReconnect, 'stale refreshNow failure must not trigger another reconnect');
+        assert.strictEqual(service.isConnected, true);
+    });
 });

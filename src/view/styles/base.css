@@ -69,8 +69,6 @@ sidebar-app {
   word-wrap: break-word;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   text-align: left;
-  /* Width controlled by JS */
-  width: max-content;
 }
 
 .loading {

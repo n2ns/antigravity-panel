@@ -66,14 +66,6 @@ quota-pie {
     -webkit-mask: radial-gradient(transparent 60%, black 62%);
 }
 
-.style-classic-donut .gauge-center-text {
-    top: 50%;
-}
-
-.style-classic-donut .gauge-value {
-    font-size: 1.15rem;
-}
-
 .style-classic-donut .gauge-info {
     margin-top: 4px;
     /* Keep proper spacing between model name and circle */

@@ -98,8 +98,6 @@
     justify-content: center;
     gap: 6px;
     padding: 6px 8px;
-    background: var(--vscode-input-background);
-    color: var(--vscode-foreground);
     border: none;
     border-radius: 4px;
     cursor: pointer;
@@ -113,10 +111,6 @@
 .action-btn.primary {
     background: var(--vscode-button-background, #0e639c);
     color: var(--vscode-button-foreground);
-}
-
-.action-btn:hover {
-    background: var(--vscode-button-secondaryHoverBackground);
 }
 
 .action-btn.primary:hover {

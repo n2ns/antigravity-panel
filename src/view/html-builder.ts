@@ -12,7 +12,7 @@ import * as crypto from "crypto";
 /**
  * Configuration for WebviewHtmlBuilder
  */
-export interface WebviewHtmlConfig {
+interface WebviewHtmlConfig {
     /** CSP source for allowed resources */
     cspSource: string;
     /** URI string for codicons stylesheet */

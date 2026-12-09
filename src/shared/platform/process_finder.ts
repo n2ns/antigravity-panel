@@ -335,7 +335,7 @@ export class ProcessFinder {
       const cmd = this.strategy.getProcessListCommand(this.processNames);
       const { stdout } = await this.runScanStep("Process name scan", () =>
         this.executeWithPowershellWarmup(cmd),
-      );
+      ).catch(() => ({ stdout: "", stderr: "" }));
 
       let infos: ProcessInfo[] | null = this.strategy.parseProcessInfo(stdout);
 
@@ -708,13 +708,19 @@ export class ProcessFinder {
    */
   protected async execute(
     command: string,
+    timeoutMs = 8000,
   ): Promise<{ stdout: string; stderr: string }> {
     // Increased timeout from 3000ms to 8000ms to handle:
     // 1. PowerShell cold start (~2s on some systems)
     // 2. WMI query time (~0.5s)
     // 3. VS Code extension host overhead
     // Reference: Issue #46 - Windows with non-English locale hit timeout
-    return execAsync(command, { timeout: 8000 });
+    return execAsync(command, { timeout: timeoutMs });
+  }
+
+  /** Wait between retries (Protected for testing) */
+  protected sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   /**
@@ -729,13 +735,16 @@ export class ProcessFinder {
     } catch (e) {
       const error = e instanceof Error ? e : new Error(String(e));
       const errorMsg = error.message.toLowerCase();
+      const execErr = e as { killed?: boolean; signal?: string; code?: string | number };
 
       // PowerShell warm-up: First timeout on Windows gets a free retry
       if (process.platform === "win32" && !this.powershellTimeoutRetried) {
         const isTimeout =
           errorMsg.includes("timeout") ||
           errorMsg.includes("timed out") ||
-          errorMsg.includes("etimedout");
+          errorMsg.includes("etimedout") ||
+          execErr.code === "ETIMEDOUT" ||
+          (execErr.killed === true && execErr.signal === "SIGTERM");
 
         if (isTimeout) {
           warnLog(
@@ -744,11 +753,11 @@ export class ProcessFinder {
           this.powershellTimeoutRetried = true;
 
           // Wait 3 seconds for PowerShell to warm up
-          await new Promise((resolve) => setTimeout(resolve, 3000));
+          await this.sleep(3000);
 
           // Retry with longer timeout
           debugLog("ProcessFinder: Retrying after PowerShell warm-up...");
-          return execAsync(command, { timeout: 10000 });
+          return this.execute(command, 10000);
         }
       }
 

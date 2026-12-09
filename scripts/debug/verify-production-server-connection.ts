@@ -49,10 +49,6 @@ class DebugConfigReader {
     get<T>(_key: string, defaultValue: T): T {
         return defaultValue;
     }
-
-    set(_key: string, _value: unknown): void {
-        // The debug command never persists configuration.
-    }
 }
 
 function printHelp(): void {

@@ -334,3 +334,70 @@ suite("ProcessFinder with no matching process on Unix", () => {
     assert.ok(finder.commands.some((c) => c.includes('grep "app_data_dir"')), "keyword scan ran");
   });
 });
+
+suite("ProcessFinder PowerShell warm-up & scan fallback (#1, #2)", () => {
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform")!;
+
+  setup(() => {
+    Object.defineProperty(process, "platform", { value: "win32" });
+  });
+
+  teardown(() => {
+    sinon.restore();
+    Object.defineProperty(process, "platform", originalPlatform);
+  });
+
+  test("#1 retries after PowerShell warm-up on Node exec killed+SIGTERM timeout", async () => {
+    class TimeoutWarmupFinder extends ProcessFinder {
+      public executeCalls = 0;
+      protected async execute(): Promise<{ stdout: string; stderr: string }> {
+        this.executeCalls++;
+        if (this.executeCalls === 1) {
+          throw Object.assign(new Error("Command failed: powershell ..."), {
+            killed: true,
+            signal: "SIGTERM",
+            code: null,
+          });
+        }
+        return { stdout: "[]", stderr: "" };
+      }
+      protected async sleep(): Promise<void> {
+        // Avoid 3s real delay in unit test
+      }
+    }
+
+    const finder = new TimeoutWarmupFinder();
+    const res = await (finder as unknown as {
+      executeWithPowershellWarmup(cmd: string): Promise<{ stdout: string; stderr: string }>;
+    }).executeWithPowershellWarmup("powershell test");
+
+    assert.strictEqual(res.stdout, "[]");
+    assert.strictEqual(finder.executeCalls, 2);
+  });
+
+  test("#2 falls through to keyword/wmic scans and sets failureReason=no_process when primary scan throws", async () => {
+    class PrimaryFailsFinder extends ProcessFinder {
+      public commands: string[] = [];
+      constructor(private wmicStdout: string) {
+        super();
+      }
+      protected async execute(command: string): Promise<{ stdout: string; stderr: string }> {
+        this.commands.push(command);
+        if (this.commands.length === 1) {
+          throw new Error("Get-CimInstance failed");
+        }
+        if (command.startsWith("wmic ")) {
+          return { stdout: this.wmicStdout, stderr: "" };
+        }
+        return { stdout: "[]", stderr: "" };
+      }
+    }
+
+    const emptyFinder = new PrimaryFailsFinder("");
+    const emptyResult = await (emptyFinder as unknown as { tryDetect(): Promise<unknown> }).tryDetect();
+    assert.strictEqual(emptyResult, null);
+    assert.strictEqual(emptyFinder.failureReason, "no_process");
+    assert.ok(emptyFinder.commands.some(c => c.includes("Where-Object")), "keyword scan should run after primary failure");
+    assert.ok(emptyFinder.commands.some(c => c.startsWith("wmic ")), "wmic fallback should run after keyword scan returns no processes");
+  });
+});

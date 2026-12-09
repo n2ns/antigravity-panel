@@ -156,8 +156,8 @@ suite('Webview Footer Test Suite', () => {
             (setup.values[setup.strings.findIndex(part => /@click=$/.test(part))] as () => void)();
             assert.deepStrictEqual(opened, ['https://github.com/n2ns/antigravity-panel/blob/main/docs/FEATURES.md#enabling-the-cdp-fallback']);
 
-            const unknown = textOf(renderStatus(true, { running: true, commandCount: null, cdp: 'unknown', lastAction: null }));
-            assert.doesNotMatch(unknown, /CDP|IDE accept commands/, 'Unobserved state must not be shown');
+            const unknown = renderStatus(true, { running: true, commandCount: null, cdp: 'unknown', lastAction: null });
+            assert.strictEqual(unknown.length, 0, 'Empty status must return nothing so no blank container margin renders');
             const connected = renderStatus(true, { ...status, cdp: 'connected' });
             assert.match(textOf(connected), /CDP: connected/);
             assert.ok(!connected.some(item => item.strings.some(part => part.includes('aa-setup-btn'))));

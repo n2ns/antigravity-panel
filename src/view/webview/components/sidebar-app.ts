@@ -88,7 +88,6 @@ export class SidebarApp extends LitElement {
   @state()
   private _showCreditsCard: boolean = false;
 
-  @state()
   private _cache: WebviewStateUpdate['cache'] | null = null;
 
   @state()
@@ -106,7 +105,6 @@ export class SidebarApp extends LitElement {
   @state()
   private _backend: 'ide' | 'cli' = 'ide';
 
-  @state()
   private _uiScale: number = 1.0;
 
 
