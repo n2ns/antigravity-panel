@@ -1,5 +1,13 @@
 # Change Log
 
+## [2.9.1] - 2026-12-09
+
+### Fixed
+
+- **Process Discovery & Connection Lifecycle**: Recognized Node `exec` `killed`+`SIGTERM` timeouts for Windows PowerShell cold-start warm-up retries, let primary process-scan failures fall through to keyword and `wmic` fallback scans with `no_process` diagnostics, and ignored stale `refreshNow()` failures that resolve after a newer reconnection.
+- **Quota Countdown, Runway & Status Bar**: Recomputed model-fallback reset countdowns from `resetDate` on cache restore, stopped non-disabled 5-hour buckets with missing or elapsed resets from falling through to weekly model resets during prediction, fixed `formatRunwayDuration()` rounding boundary overflows (`~0m`, `~60m`, `~24h`, `~7d`, `~1w 7d`), omitted duplicate status-bar tooltip rows when a pool's 5-hour bucket is disabled, and respected hidden status-bar settings in `showLoading()`.
+- **UI, Cache & Commit Message Generation**: Hid global tooltips on capture-phase scroll events, omitted empty Auto-Accept status containers before state is observed, fell back from blank Markdown headings (`#` / `##`) in `task.md` task labels, rejected whitespace-only LLM commit-message responses across all API formats, and clamped `tfa.commitMessageClaude.maxDiffChars` to its declared `1000–200000` range.
+
 ## [2.9.0] - 2026-12-08
 
 ### Added

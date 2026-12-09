@@ -2,7 +2,7 @@
   "name": "antigravity-panel",
   "displayName": "Antigravity Panel",
   "description": "%extension.description%",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "publisher": "n2ns",
   "author": "N2NS Lab",
   "license": "Apache-2.0",
