@@ -1,5 +1,6 @@
 
 import * as assert from 'assert';
+import * as sinon from 'sinon';
 import * as vscode from '../mocks/vscode';
 import { FeedbackManager, DiagnosticMetadata } from '../../shared/utils/feedback_manager';
 
@@ -123,5 +124,30 @@ suite('FeedbackManager Test Suite', () => {
 
         // Verify command executed
         assert.strictEqual((vscode.commands as any).lastExecutedCommand, 'tfa.runDiagnostics');
+    });
+
+    test('showBackendNotRunningNotification gives instructions without the Feedback button', async () => {
+        const show = async (isIde: boolean, updating: boolean) => {
+            const stub = sinon.stub(vscode.window, 'showWarningMessage').resolves('Reload Window' as any);
+            try {
+                await FeedbackManager.showBackendNotRunningNotification(isIde, updating);
+                return stub.firstCall.args as unknown as string[];
+            } finally {
+                stub.restore();
+            }
+        };
+
+        (vscode.commands as any).lastExecutedCommand = undefined;
+        const [ideMessage, ...ideButtons] = await show(true, false);
+        assert.ok(ideMessage.includes('language server not running'));
+        assert.deepStrictEqual(ideButtons, ['Reload Window', 'Run Diagnostics']);
+        assert.strictEqual((vscode.commands as any).lastExecutedCommand, 'workbench.action.reloadWindow');
+
+        const [updateMessage, ...updateButtons] = await show(true, true);
+        assert.ok(updateMessage.includes('installing an update'));
+        assert.deepStrictEqual(updateButtons, ['Run Diagnostics']);
+
+        const [cliMessage] = await show(false, true);
+        assert.ok(cliMessage.includes('No agy CLI session found'));
     });
 });

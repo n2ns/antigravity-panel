@@ -427,6 +427,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
         if (hasShownNotification) return;
 
+        if (processFinder.failureReason === 'no_process' && processFinder.backendAbsence) {
+          hasShownNotification = true;
+          await FeedbackManager.showBackendNotRunningNotification(isAntigravity, processFinder.backendAbsence === 'updating');
+          return;
+        }
+
         const reason = processFinder.failureReason || "unknown_failure";
         const count = processFinder.candidateCount;
         const attempts = processFinder.attemptDetails;

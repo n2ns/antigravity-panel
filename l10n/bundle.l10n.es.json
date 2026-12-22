@@ -128,6 +128,7 @@
     "No agy CLI session found. Start agy in a terminal opened in this window.": "No se encontró ninguna sesión de agy CLI. Inicia agy en una terminal abierta en esta ventana.",
     "Authentication failed. Ensure you're signed in to the agy CLI.": "Error de autenticación. Asegúrate de haber iniciado sesión en agy CLI.",
     "Antigravity IDE language server not running. Ensure Antigravity IDE is active.": "El servidor de lenguaje de Antigravity IDE no está ejecutándose. Asegúrate de que Antigravity IDE esté activo.",
+    "Antigravity IDE is installing an update, so its language server is not running. Restart Antigravity IDE when the update has finished.": "Antigravity IDE está instalando una actualización, por lo que su servidor de lenguaje no se está ejecutando. Reinicia Antigravity IDE cuando termine la actualización.",
     "Wrong workspace detected. Reopen folder matching the Antigravity instance.": "Se detectó un espacio de trabajo incorrecto. Vuelve a abrir la carpeta correspondiente a la instancia de Antigravity.",
     "Authentication failed. Ensure you're logged into Antigravity IDE.": "Error de autenticación. Asegúrate de haber iniciado sesión en Antigravity IDE.",
     "Language server found but port inaccessible.": "Servidor de lenguaje encontrado, pero el puerto es inaccesible.",

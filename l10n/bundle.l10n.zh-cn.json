@@ -128,6 +128,7 @@
     "No agy CLI session found. Start agy in a terminal opened in this window.": "未找到 agy CLI 会话。请在此窗口中打开的终端里启动 agy。",
     "Authentication failed. Ensure you're signed in to the agy CLI.": "身份验证失败，请确认已登录 agy CLI。",
     "Antigravity IDE language server not running. Ensure Antigravity IDE is active.": "Antigravity IDE 语言服务器未运行，请确认 Antigravity IDE 处于运行状态。",
+    "Antigravity IDE is installing an update, so its language server is not running. Restart Antigravity IDE when the update has finished.": "Antigravity IDE 正在安装更新，语言服务器未运行。更新完成后请重启 Antigravity IDE。",
     "Wrong workspace detected. Reopen folder matching the Antigravity instance.": "检测到不匹配的工作区，请重新打开与 Antigravity 实例对应的文件夹。",
     "Authentication failed. Ensure you're logged into Antigravity IDE.": "身份验证失败，请确认已登录 Antigravity IDE。",
     "Language server found but port inaccessible.": "已找到语言服务器但端口不可访问。",

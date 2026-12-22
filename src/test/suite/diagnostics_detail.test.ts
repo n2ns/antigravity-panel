@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 import * as sinon from 'sinon';
 import * as wslMod from '../../shared/utils/wsl';
-import { ProcessFinder, formatExecOutcome, sanitizeDiagnostics } from '../../shared/platform/process_finder';
+import { ProcessFinder, classifyBackendAbsence, formatExecOutcome, sanitizeDiagnostics } from '../../shared/platform/process_finder';
+import { UnixStrategy } from '../../shared/platform/platform_strategies';
 import type { PlatformStrategy } from '../../shared/utils/types';
 
 /**
@@ -288,6 +289,57 @@ suite('Diagnostics Detail Test Suite', () => {
             assert.ok(summary.includes('"language_server_windows_x64.exe","1300"'));
             assert.ok(!summary.includes('"System"'));
             assert.ok(summary.includes('Process query probe: CIM error: Access denied'));
+        });
+
+        const table = (...rows: string[]) => ['   Id ProcessName     Path', '   -- -----------     ----', ...rows].join('\r\n');
+        const ideRow = ' 1316 Antigravity IDE C:\\Users\\u\\AppData\\Local\\Programs\\Antigravity IDE\\Antigravity IDE.exe';
+
+        test('classifyBackendAbsence separates a missing backend from an unrecognized one', () => {
+            assert.strictEqual(classifyBackendAbsence(table(ideRow)), 'absent');
+            assert.strictEqual(classifyBackendAbsence(table(ideRow, ` 9040 AntigravitySetup-stable-${'0'.repeat(40)}.tmp`)), 'updating');
+            assert.strictEqual(classifyBackendAbsence(table(ideRow, ' 9041 AntigravitySetup-stable-1.tmp', ' 9042 agy C:\\x\\agy.exe')), null);
+            assert.strictEqual(classifyBackendAbsence(table('10648 gagy C:\\Users\\u\\.gemini\\bin\\gagy.exe')), null);
+            assert.strictEqual(classifyBackendAbsence('u 1 /opt/language_server_linux_x64 --app_data_dir=antigravity'), null);
+        });
+
+        test('backendAbsence uses the full listing, not the part kept in the report', async () => {
+            const longListing = table(...Array(12).fill(ideRow), ' 9042 agy C:\\x\\agy.exe');
+            setExecute(async () => ({ stdout: longListing, stderr: '' }));
+            await runDiagnostics();
+            assert.ok(!finder.diagnosticSummary.includes('agy.exe'), 'fixture must exceed the report limit');
+            assert.strictEqual(finder.backendAbsence, null);
+        });
+
+        test('backendAbsence falls back to tasklist when the listing is empty', async () => {
+            (strategy as any).getProcessCrossCheckCommand = () => 'mock_tasklist';
+            let tasklist: string | Error = '"System","4"\r\n"Code.exe","10"';
+            setExecute(async (command) => {
+                if (command !== 'mock_tasklist') return { stdout: '', stderr: '' };
+                if (tasklist instanceof Error) throw tasklist;
+                return { stdout: tasklist, stderr: '' };
+            });
+            await runDiagnostics();
+            assert.strictEqual(finder.backendAbsence, 'absent');
+
+            tasklist = '"agy.exe","20"';
+            await runDiagnostics();
+            assert.strictEqual(finder.backendAbsence, null);
+
+            tasklist = new Error('Access denied');
+            await runDiagnostics();
+            assert.strictEqual(finder.backendAbsence, null);
+        });
+
+        test('backendAbsence on Unix: grep without matches is absent, a failing ps is unknown', async () => {
+            (finder as any).strategy = new UnixStrategy('linux');
+            let stderr = '';
+            setExecute(async () => { throw execError({ message: 'Command failed: ps\n', code: 1, stdout: '', stderr }); });
+            await runDiagnostics();
+            assert.strictEqual(finder.backendAbsence, 'absent');
+
+            stderr = 'ps: bad aux';
+            await runDiagnostics();
+            assert.strictEqual(finder.backendAbsence, null);
         });
 
         test('skips the tasklist cross-check when the diagnostic listing has output', async () => {

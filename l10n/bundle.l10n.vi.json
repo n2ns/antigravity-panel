@@ -128,6 +128,7 @@
     "No agy CLI session found. Start agy in a terminal opened in this window.": "Không tìm thấy phiên agy CLI. Hãy khởi chạy agy trong terminal mở tại cửa sổ này.",
     "Authentication failed. Ensure you're signed in to the agy CLI.": "Xác thực thất bại. Hãy đảm bảo bạn đã đăng nhập agy CLI.",
     "Antigravity IDE language server not running. Ensure Antigravity IDE is active.": "Máy chủ ngôn ngữ Antigravity IDE không chạy. Hãy đảm bảo Antigravity IDE đang mở.",
+    "Antigravity IDE is installing an update, so its language server is not running. Restart Antigravity IDE when the update has finished.": "Antigravity IDE đang cài đặt bản cập nhật nên máy chủ ngôn ngữ không chạy. Hãy khởi động lại Antigravity IDE khi cập nhật xong.",
     "Wrong workspace detected. Reopen folder matching the Antigravity instance.": "Phát hiện sai workspace. Hãy mở lại thư mục khớp với tiến trình Antigravity.",
     "Authentication failed. Ensure you're logged into Antigravity IDE.": "Xác thực thất bại. Hãy đảm bảo bạn đã đăng nhập Antigravity IDE.",
     "Language server found but port inaccessible.": "Đã tìm thấy máy chủ ngôn ngữ nhưng không thể truy cập cổng.",

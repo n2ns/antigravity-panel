@@ -220,7 +220,8 @@ The **Restart**, **Reset**, and **Reload** buttons in the sidebar footer (Restar
 
 ### Feedback Integration
 - The sidebar footer links to **Docs** (this feature reference), **Feedback** (GitHub Issues), and **Star** (the project page)
-- When the Language Server cannot be found or its data cannot be read, the notification offers **Feedback**, which opens a new GitHub issue with the extension, IDE, and operating system versions and the connection diagnostics filled in, and **Run Diagnostics**
+- When no Antigravity backend is running, the notification says what to do (start Antigravity IDE or the `agy` CLI, or restart the IDE after an update that is still installing on Windows) and offers **Reload Window** (not during an update) and **Run Diagnostics**
+- When a backend may be running but cannot be used, or its data cannot be read, the notification offers **Feedback**, which opens a new GitHub issue with the extension, IDE, and operating system versions and the connection diagnostics filled in, and **Run Diagnostics**
 - Feedback instructions are localized like the rest of the UI
 
 ---

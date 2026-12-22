@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+### Changed
+
+- **Backend Not Running**: When the process list shows that no Antigravity backend is running, the notification now says what to do (start Antigravity IDE or the `agy` CLI, or restart the IDE once a running Windows update has finished) instead of offering an issue report. **Feedback** is still offered when a backend may be running but the panel cannot use it.
+
 ## [2.9.2] - 2026-12-23
 
 ### Fixed

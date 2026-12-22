@@ -104,4 +104,30 @@ export class FeedbackManager {
             await vscode.commands.executeCommand("tfa.runDiagnostics");
         }
     }
+
+    /**
+     * Notification for a backend that is not running: says what to do instead of
+     * offering an issue report, because there is nothing to fix in the extension.
+     */
+    public static async showBackendNotRunningNotification(isIde: boolean, updating: boolean): Promise<void> {
+        const reloadBtn = vscode.l10n.t("Reload Window");
+        const diagnosticBtn = vscode.l10n.t("Run Diagnostics");
+        const ideUpdating = isIde && updating;
+        let message: string;
+        if (ideUpdating) {
+            message = vscode.l10n.t("Antigravity IDE is installing an update, so its language server is not running. Restart Antigravity IDE when the update has finished.");
+        } else if (isIde) {
+            message = vscode.l10n.t("Antigravity IDE language server not running. Ensure Antigravity IDE is active.");
+        } else {
+            message = vscode.l10n.t("No agy CLI session found. Start agy in a terminal opened in this window.");
+        }
+        // Reloading does not help while the installer is still running
+        const buttons = ideUpdating ? [diagnosticBtn] : [reloadBtn, diagnosticBtn];
+        const selection = await vscode.window.showWarningMessage(message, ...buttons);
+        if (selection === reloadBtn) {
+            await vscode.commands.executeCommand("workbench.action.reloadWindow");
+        } else if (selection === diagnosticBtn) {
+            await vscode.commands.executeCommand("tfa.runDiagnostics");
+        }
+    }
 }

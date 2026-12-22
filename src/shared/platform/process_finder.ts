@@ -65,6 +65,18 @@ export function formatExecOutcome(
   return `${label}: exit=${exit}` + (detail ? `, error: ${detail.substring(0, 200)}` : "");
 }
 
+/**
+ * Why no backend process was found: 'absent' when the process listing shows none,
+ * 'updating' when it shows the Antigravity installer instead.
+ */
+export type BackendAbsence = "absent" | "updating";
+
+/** Classifies a process listing; null when it contains a possible backend process */
+export function classifyBackendAbsence(listing: string): BackendAbsence | null {
+  if (/agy|language_server/i.test(listing)) return null;
+  return /AntigravitySetup/i.test(listing) ? "updating" : "absent";
+}
+
 // Hide sensitive tokens, workspace paths, and OS usernames so diagnostic output is safe for a public issue
 export function sanitizeDiagnostics(text: string): string {
   return text
@@ -99,6 +111,8 @@ export class ProcessFinder {
   public retryCount: number = 0; // Number of retry attempts
   public protocolUsed: "https" | "http" | "none" = "none"; // Final protocol used
   public diagnosticSummary: string = "";
+  // Set by the failure diagnostics; null when a backend may be running or the listing failed
+  public backendAbsence: BackendAbsence | null = null;
   // Outcome of each process scan command in the last detection attempt
   private scanSteps: string[] = [];
   private powershellTimeoutRetried: boolean = false;
@@ -192,6 +206,7 @@ export class ProcessFinder {
     infoLog(`Target process: ${this.getProcessName()}`);
     infoLog(`Platform: ${process.platform}, Arch: ${process.arch}`);
     this.diagnosticSummary = "";
+    this.backendAbsence = null;
 
     // Output troubleshooting tips
     const tips = this.strategy.getTroubleshootingTips();
@@ -217,6 +232,7 @@ export class ProcessFinder {
 
       if (stdout && stdout.trim()) {
         relatedOutputEmpty = false;
+        this.backendAbsence = classifyBackendAbsence(stdout);
         parts.push("Related process output:", sanitizeDiagnostics(stdout).trim().substring(0, 800));
         infoLog(
           `📋 Related processes found:\n${sanitizeDiagnostics(stdout).substring(0, 2000)}`,
@@ -235,6 +251,16 @@ export class ProcessFinder {
     } catch (e) {
       const error = e instanceof Error ? e : new Error(String(e));
       parts.push(formatExecOutcome("Diagnostic command", null, e));
+      const failure = e as { code?: number | string; stdout?: string; stderr?: string };
+      // grep exits 1 when nothing matches; with stderr output, ps itself may have failed
+      if (
+        this.strategy instanceof UnixStrategy &&
+        failure.code === 1 &&
+        !failure.stdout?.trim() &&
+        !failure.stderr?.trim()
+      ) {
+        this.backendAbsence = "absent";
+      }
       debugLog(`Diagnostic command failed: ${error.message}`);
 
       // Provide manual commands for the user to try
@@ -268,6 +294,9 @@ export class ProcessFinder {
       const { stdout } = await this.execute(cmd);
       const lines = stdout.split(/\r?\n/).filter((l) => l.trim());
       const related = lines.filter((l) => /language|antigravity|agy\.exe/i.test(l));
+      if (lines.length > 0) {
+        this.backendAbsence = classifyBackendAbsence(related.join("\n"));
+      }
       return [
         `${label}: ${related.length} related of ${lines.length} processes`,
         ...related.slice(0, 10).map((l) => l.substring(0, 150)),
