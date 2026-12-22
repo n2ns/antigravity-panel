@@ -4,7 +4,7 @@
   "description": "%extension.description%",
   "version": "2.9.1",
   "publisher": "n2ns",
-  "author": "N2NS Lab",
+  "author": "N2NS Lab (https://n2ns.com)",
   "license": "Apache-2.0",
   "sponsor": {
     "url": "https://github.com/sponsors/n2ns"
