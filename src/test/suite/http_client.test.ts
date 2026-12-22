@@ -309,6 +309,7 @@ suite('HttpClient Test Suite', function () {
     });
 
     test('should connect to real local server if running', async function (this: Mocha.Context) {
+        this.timeout(30000); // Process listing can be slow on Windows
         const processFinder = new ProcessFinder();
         const serverInfo = await processFinder.detect({ attempts: 2 });
         if (!serverInfo) {
@@ -344,6 +345,7 @@ suite('HttpClient Test Suite', function () {
     });
 
     test('testPort should verify real local server if running', async function (this: Mocha.Context) {
+        this.timeout(30000); // Process listing can be slow on Windows
         const processFinder = new ProcessFinder();
         const serverInfo = await processFinder.detect({ attempts: 2 });
         if (!serverInfo) {

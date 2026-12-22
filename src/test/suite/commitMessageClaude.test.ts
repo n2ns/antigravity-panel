@@ -634,7 +634,7 @@ suite('Commit Message Claude Test Suite', () => {
                 } catch {
                     return this.skip(); // Windows without the symlink privilege
                 }
-                const repo = { rootUri: { fsPath: fs.realpathSync(real) }, inputBox: { value: '' } };
+                const repo = { rootUri: { fsPath: fs.realpathSync.native(real) }, inputBox: { value: '' } };
                 installGit({ repositories: [repoA, repo] });
                 await applyCommitMessageToScm('feat: linked', link);
                 assert.strictEqual(repo.inputBox.value, 'feat: linked');
