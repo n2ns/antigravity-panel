@@ -29,6 +29,29 @@ suite('Paths Utils Test Suite', () => {
         assert.strictEqual(getBrainDir(getCacheBaseDir('Visual Studio Code', deps)), path.join(root, 'antigravity-cli', 'brain'));
     });
 
+    test('getCacheBaseDir follows the Antigravity extension in other editors (#237)', () => {
+        const root = path.join('tmp-root', '.gemini');
+        const ide = path.join(root, 'antigravity');
+        const cli = path.join(root, 'antigravity-cli');
+        const resolve = (antigravityExtension: boolean, ...dirs: string[]) => getCacheBaseDir('Visual Studio Code', {
+            rootDir: root,
+            exists: (p) => dirs.some((dir) => p === path.join(dir, 'conversations')),
+            antigravityExtension,
+        });
+        // The extension's backend keeps its data in the IDE's directory
+        assert.strictEqual(resolve(true, ide), ide);
+        assert.strictEqual(resolve(true, ide, cli), ide);
+        assert.strictEqual(resolve(true), ide);
+        const legacy = path.join(root, 'antigravity-ide');
+        assert.strictEqual(resolve(true, legacy), legacy);
+        // Installed but unused: the agy CLI's caches stay visible
+        assert.strictEqual(resolve(true, cli), cli);
+        // Not installed: the agy CLI's caches, whatever the IDE left behind
+        assert.strictEqual(resolve(false, ide), cli);
+        assert.strictEqual(resolve(false, ide, cli), cli);
+        assert.strictEqual(resolve(false, cli), cli);
+    });
+
     test('getGeminiBaseDir should resolve modern ~/.gemini/antigravity when no legacy cache exists', () => {
         const root = path.join(path.sep, 'mock-home', '.gemini');
         const result = getGeminiBaseDir({ rootDir: root, exists: () => false });

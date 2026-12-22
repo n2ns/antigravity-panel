@@ -306,8 +306,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // 2. Model Services
     const strategyManager = new QuotaStrategyManager();
     storageService = new StorageService(context.globalState);
-    // Antigravity IDE caches inside Antigravity; the agy CLI's caches in other editors
-    const cacheBaseDir = getCacheBaseDir(vscode.env.appName);
+    // Antigravity IDE caches inside Antigravity; in other editors those of Google's Antigravity extension or the agy CLI
+    const cacheBaseDir = getCacheBaseDir(vscode.env.appName, {
+      antigravityExtension: vscode.extensions.getExtension("google.google-antigravity") !== undefined,
+    });
     infoLog(`Cache directory: ${cacheBaseDir}`);
     cacheService = new CacheService(getBrainDir(cacheBaseDir), getConversationsDir(cacheBaseDir), getCodeContextsDir(cacheBaseDir));
     const quotaService = new QuotaService(configManager);

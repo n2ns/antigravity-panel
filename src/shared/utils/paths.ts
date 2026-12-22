@@ -17,6 +17,8 @@ import { isAntigravityApp } from "./platform";
 export interface CacheDirResolutionDeps {
   rootDir?: string;
   exists?: (targetPath: string) => boolean;
+  /** Whether Google's Antigravity extension is installed in this editor (editors other than Antigravity) */
+  antigravityExtension?: boolean;
 }
 
 function hasCacheSubdirs(baseDir: string, exists: (targetPath: string) => boolean): boolean {
@@ -53,11 +55,19 @@ export function getCliBaseDir(rootDir: string = getGeminiRootDir()): string {
 
 /**
  * App data directory whose caches the cache view manages: the Antigravity IDE's own
- * inside Antigravity, the agy CLI's in other editors (e.g. VS Code), where the panel
- * connects to an agy CLI session.
+ * inside Antigravity, the agy CLI's in other editors (e.g. VS Code). With Google's
+ * Antigravity extension installed there, its backend (`agy --hub --app_data_dir=antigravity`)
+ * uses the IDE's directory, so that one is managed unless only the CLI has caches.
  */
 export function getCacheBaseDir(appName: string, deps?: CacheDirResolutionDeps): string {
-  return isAntigravityApp(appName) ? getGeminiBaseDir(deps) : getCliBaseDir(deps?.rootDir);
+  const ideDir = getGeminiBaseDir(deps);
+  if (isAntigravityApp(appName)) {
+    return ideDir;
+  }
+  const cliDir = getCliBaseDir(deps?.rootDir);
+  const exists = deps?.exists ?? fs.existsSync;
+  const usesIdeDir = deps?.antigravityExtension && (hasCacheSubdirs(ideDir, exists) || !hasCacheSubdirs(cliDir, exists));
+  return usesIdeDir ? ideDir : cliDir;
 }
 
 export function getBrainDir(baseDir: string = getGeminiBaseDir()): string {

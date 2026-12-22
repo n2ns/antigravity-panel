@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+### Fixed
+
+- **Brain & Code Tracker in VS Code** ([#237](https://github.com/n2ns/antigravity-panel/issues/237)): With Google's Antigravity extension installed in VS Code, the panel now shows and manages that extension's caches (`~/.gemini/antigravity`) instead of always looking in the `agy` CLI's directory. Cache cleaning in VS Code, including auto-clean when `tfa.cache.autoClean` is on, then applies to that directory, which Antigravity IDE also uses.
+
 ## [2.9.1] - 2026-12-09
 
 ### Fixed
