@@ -8,6 +8,7 @@
 
 import * as vscode from 'vscode';
 import { execFile, spawn } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
 import { StringDecoder } from 'string_decoder';
 import { promisify } from 'util';
@@ -41,7 +42,7 @@ interface LLMResponse {
     // Ollama /api/chat format
     message?: { content?: string };
     // OpenAI format
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
     // Error
     error?: { message: string } | string;
 }
@@ -253,8 +254,8 @@ export function parseLLMResponse(response: LLMResponse): { success: boolean; mes
         return { success: false, error: errorMsg };
     }
 
-    // Anthropic: output hit the max_tokens limit
-    if (response.stop_reason === 'max_tokens') {
+    // Anthropic / OpenAI: output hit the max_tokens limit
+    if (response.stop_reason === 'max_tokens' || response.choices?.[0]?.finish_reason === 'length') {
         return { success: false, error: 'LLM response was cut off (max_tokens)' };
     }
 
@@ -440,7 +441,7 @@ export async function callLLMApi(
             body = JSON.stringify({
                 model: model,
                 messages: [{ role: 'user', content: prompt }],
-                max_tokens: 300,
+                max_tokens: 4096,
                 temperature: 0.2
             });
         }
@@ -449,8 +450,14 @@ export async function callLLMApi(
             method: 'POST',
             headers,
             body,
+            // A redirect target would bypass the checks above and receive the diff and the API key
+            redirect: 'manual',
             signal: controller.signal
         });
+
+        if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+            return { success: false, error: 'The LLM endpoint answered with a redirect, which is not followed. Configure the final URL.' };
+        }
 
         if (!response.ok) {
             const errorBody = await response.text();
@@ -498,10 +505,17 @@ interface GitRepositoryLike {
 function findRepository(
     api: { repositories: GitRepositoryLike[]; getRepository?: (uri: vscode.Uri) => GitRepositoryLike | null },
     workspaceRoot: string
-): GitRepositoryLike {
+): GitRepositoryLike | undefined {
     const byApi = api.getRepository?.(vscode.Uri.file(workspaceRoot));
     if (byApi) {
         return byApi;
+    }
+    // The Git extension may report the real path of a folder opened through a symbolic link
+    let realRoot = workspaceRoot;
+    try {
+        realRoot = fs.realpathSync.native(workspaceRoot);
+    } catch {
+        // Keep the path as opened
     }
     let best: GitRepositoryLike | undefined;
     let bestLength = -1;
@@ -510,14 +524,16 @@ function findRepository(
         if (!repoRoot) {
             continue;
         }
-        const rel = path.relative(repoRoot, workspaceRoot);
-        const contains = rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+        const contains = [workspaceRoot, realRoot].some(root => {
+            const rel = path.relative(repoRoot, root);
+            return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+        });
         if (contains && repoRoot.length > bestLength) {
             best = repo;
             bestLength = repoRoot.length;
         }
     }
-    return best ?? api.repositories[0];
+    return best;
 }
 
 /**
@@ -534,11 +550,13 @@ export async function applyCommitMessageToScm(message: string, workspaceRoot: st
 
             if (api && api.repositories && api.repositories.length > 0) {
                 const repo = findRepository(api, workspaceRoot);
-                repo.inputBox.value = message;
+                if (repo) {
+                    repo.inputBox.value = message;
 
-                // Focus the SCM view
-                await vscode.commands.executeCommand('workbench.view.scm');
-                return { success: true, fallbackUsed: false };
+                    // Focus the SCM view
+                    await vscode.commands.executeCommand('workbench.view.scm');
+                    return { success: true, fallbackUsed: false };
+                }
             }
         }
     } catch (e) {

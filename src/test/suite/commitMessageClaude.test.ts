@@ -5,6 +5,8 @@
  */
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
@@ -363,9 +365,41 @@ suite('Commit Message Claude Test Suite', () => {
             assert.strictEqual(result.success, true);
             const body = JSON.parse(String(calls[0].init.body));
             assert.strictEqual(body.temperature, 0.2);
-            assert.strictEqual(body.max_tokens, 300);
+            assert.strictEqual(body.max_tokens, 4096);
             assert.deepStrictEqual(body.messages, [{ role: 'user', content: 'p' }]);
             assert.ok(!('prompt' in body));
+        });
+
+        test('OpenAI-compatible: a truncated answer is reported as an error', async () => {
+            stubFetch({ choices: [{ message: { content: 'feat: par' }, finish_reason: 'length' }] });
+            const result = await callLLMApi('p', 'gpt-4', 'k', 'https://api.openai.com/v1/chat/completions');
+
+            assert.strictEqual(result.success, false);
+            assert.ok(result.error?.includes('max_tokens'));
+        });
+
+        test('does not follow redirects, which would bypass the endpoint checks', async () => {
+            const received: string[] = [];
+            const listen = (server: http.Server) => new Promise<number>(resolve =>
+                server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
+            const target = http.createServer((req, res) => { received.push(String(req.url)); res.end('{"response":"feat: x"}'); });
+            const targetPort = await listen(target);
+            const redirecting = http.createServer((_req, res) => {
+                res.writeHead(307, { location: `http://127.0.0.1:${targetPort}/api/generate` });
+                res.end();
+            });
+            const port = await listen(redirecting);
+            try {
+                const result = await callLLMApi('p', 'm', undefined, `http://127.0.0.1:${port}/api/generate`);
+                assert.strictEqual(result.success, false);
+                assert.ok(result.error?.includes('redirect'), String(result.error));
+                assert.deepStrictEqual(received, []);
+            } finally {
+                for (const server of [redirecting, target]) {
+                    server.closeAllConnections();
+                    server.close();
+                }
+            }
         });
 
         test('Ollama /api/generate: prompt body', async () => {
@@ -580,12 +614,33 @@ suite('Commit Message Claude Test Suite', () => {
             assert.strictEqual(repoA.inputBox.value, '');
         });
 
-        test('should fall back to the first repository when nothing matches', async () => {
+        test('should use the clipboard instead of another repository when nothing matches', async () => {
             installGit({ repositories: [repoA, repoB] });
-            await applyCommitMessageToScm('feat: other', '/elsewhere');
+            const result = await applyCommitMessageToScm('feat: other', '/elsewhere');
 
-            assert.strictEqual(repoA.inputBox.value, 'feat: other');
+            assert.strictEqual(result.fallbackUsed, true);
+            assert.strictEqual(repoA.inputBox.value, '');
             assert.strictEqual(repoB.inputBox.value, '');
+        });
+
+        test('should match a repository opened through a symbolic link', async function () {
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agp-scm-'));
+            try {
+                const real = path.join(dir, 'real');
+                const link = path.join(dir, 'link');
+                fs.mkdirSync(real);
+                try {
+                    fs.symlinkSync(real, link, 'dir');
+                } catch {
+                    return this.skip(); // Windows without the symlink privilege
+                }
+                const repo = { rootUri: { fsPath: fs.realpathSync(real) }, inputBox: { value: '' } };
+                installGit({ repositories: [repoA, repo] });
+                await applyCommitMessageToScm('feat: linked', link);
+                assert.strictEqual(repo.inputBox.value, 'feat: linked');
+            } finally {
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
         });
     });
 });

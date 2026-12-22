@@ -359,6 +359,24 @@ suite('Diagnostics Detail Test Suite', () => {
             assert.ok(!finder.diagnosticSummary.includes('abc-123'));
         });
 
+        test('sanitizeDiagnostics redacts user names and workspace paths that contain spaces', () => {
+            const sanitized = sanitizeDiagnostics([
+                '13620 Antigravity C:\\Users\\John Smith\\AppData\\Local\\Antigravity.exe',
+                '12 1 /opt/agy --hub --add-dir=/srv/Client Acme/secret plan --hub-port=4000',
+                '13 1 /opt/agy --hub --workspace_id file_srv_Client Globex'
+            ].join('\n'));
+            for (const leaked of ['John', 'Smith', 'Acme', 'secret', 'Globex']) {
+                assert.ok(!sanitized.includes(leaked), `Leaked: ${leaked}`);
+            }
+            assert.ok(sanitized.includes('\\AppData\\Local\\Antigravity.exe'));
+            assert.ok(sanitized.includes('--hub-port=4000'));
+        });
+
+        test('the Unix diagnostic listing has no user name column', () => {
+            const command = new UnixStrategy('linux').getDiagnosticCommand();
+            assert.ok(!/ps aux/.test(command), command);
+        });
+
         test('sanitizeDiagnostics redacts tokens, workspace paths, and OS home usernames', () => {
             const raw = [
                 'C:\\Users\\alice\\AppData\\Local\\Antigravity\\agy.exe --csrf_token=tok_XYZ123 --extension_server_csrf_token=ext_tok_123 --workspace_id file_c_3A_secret_proj --add-dir "C:\\Users\\alice\\repos\\private"',

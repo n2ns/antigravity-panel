@@ -55,7 +55,7 @@ export class StatusBarManager implements vscode.Disposable {
             return;
         }
         this.item.text = "$(sync~spin) TFA";
-        this.item.tooltip = "Antigravity Panel: Detecting...";
+        this.item.tooltip = `Antigravity Panel: ${vscode.l10n.t('Detecting...')}`;
         this.item.show();
     }
 
@@ -78,7 +78,7 @@ export class StatusBarManager implements vscode.Disposable {
         }
 
         if (config["status.showQuota"] && appState.connectionStatus === 'failed') {
-            this.showError('Connection failed');
+            this.showError(vscode.l10n.t('Connection failed'));
             return;
         }
 
@@ -125,20 +125,20 @@ export class StatusBarManager implements vscode.Disposable {
         const includePoolOnWeek = scope === 'all' && visibleGroups.length > 1;
         const appendGroupParts = (group: StatusBarGroupItem): void => {
             if (quotaWindow === 'weekly' && group.weekly) {
-                const emoji = this.getStatusEmoji(group.weekly.percentage, warningThreshold, criticalThreshold);
-                parts.push(`${emoji} ${group.shortLabel} ${group.weekly.percentage}% ${group.weekly.resetTime}`);
+                const emoji = this.getStatusEmoji(this.getEffectivePercentage(group), warningThreshold, criticalThreshold);
+                parts.push(`${emoji} ${group.shortLabel} ${Math.round(group.weekly.percentage)}% ${group.weekly.resetTime}`);
                 return;
             }
             if (quotaWindow === 'both' && group.weekly) {
                 const weeklyEmoji = this.getStatusEmoji(group.weekly.percentage, warningThreshold, criticalThreshold);
                 if (group.fiveHourDisabled) {
-                    parts.push(`${weeklyEmoji} ${group.shortLabel} Week ${group.weekly.percentage}% ${group.weekly.resetTime}`);
+                    parts.push(`${weeklyEmoji} ${group.shortLabel} Week ${Math.round(group.weekly.percentage)}% ${group.weekly.resetTime}`);
                     return;
                 }
                 const fiveHourEmoji = this.getStatusEmoji(group.percentage, warningThreshold, criticalThreshold);
-                parts.push(`${fiveHourEmoji} ${group.shortLabel} 5h ${group.percentage}% ${group.resetTime}`);
+                parts.push(`${fiveHourEmoji} ${group.shortLabel} 5h ${Math.round(group.percentage)}% ${group.resetTime}`);
                 const weekPrefix = includePoolOnWeek ? `${group.shortLabel} ` : '';
-                parts.push(`${weeklyEmoji} ${weekPrefix}Week ${group.weekly.percentage}% ${group.weekly.resetTime}`);
+                parts.push(`${weeklyEmoji} ${weekPrefix}Week ${Math.round(group.weekly.percentage)}% ${group.weekly.resetTime}`);
                 return;
             }
             const statusEmoji = this.getStatusEmoji(
@@ -168,21 +168,21 @@ export class StatusBarManager implements vscode.Disposable {
             visibleGroups.forEach(g => {
                 if (g.fiveHourDisabled && g.weekly) {
                     const weeklyEmoji = this.getStatusEmoji(g.weekly.percentage, warningThreshold, criticalThreshold);
-                    tooltipRows.push(`| ${weeklyEmoji} ${g.label} ${vscode.l10n.t('Weekly')} | ${g.weekly.percentage}% |  | ⏱ ${g.weekly.resetTime} |`);
+                    tooltipRows.push(`| ${weeklyEmoji} ${g.label} ${vscode.l10n.t('Weekly')} | ${Math.round(g.weekly.percentage)}% |  | ⏱ ${g.weekly.resetTime} |`);
                     return;
                 }
                 const emoji = this.getStatusEmoji(g.percentage, warningThreshold, criticalThreshold);
-                tooltipRows.push(`| ${emoji} ${g.label} | ${g.percentage}% |  | ⏱ ${g.resetTime} |`);
+                tooltipRows.push(`| ${emoji} ${g.label} | ${Math.round(g.percentage)}% |  | ⏱ ${g.resetTime} |`);
                 if (g.weekly) {
                     const weeklyEmoji = this.getStatusEmoji(g.weekly.percentage, warningThreshold, criticalThreshold);
-                    tooltipRows.push(`| ${weeklyEmoji} ${g.label} ${vscode.l10n.t('Weekly')} | ${g.weekly.percentage}% |  | ⏱ ${g.weekly.resetTime} |`);
+                    tooltipRows.push(`| ${weeklyEmoji} ${g.label} ${vscode.l10n.t('Weekly')} | ${Math.round(g.weekly.percentage)}% |  | ⏱ ${g.weekly.resetTime} |`);
                 }
             });
         }
 
         if (showCache && cache) {
             parts.push(`💿 ${formatBytes(cache.totalSize)}`);
-            tooltipRows.push(`| 💿 Cache | ${formatBytes(cache.totalSize)} |  | |`);
+            tooltipRows.push(`| 💿 ${vscode.l10n.t('Cache')} | ${formatBytes(cache.totalSize)} |  | |`);
         }
 
         if (showQuota && showCredits) {
@@ -208,7 +208,7 @@ export class StatusBarManager implements vscode.Disposable {
             const md = new vscode.MarkdownString();
             md.supportThemeIcons = true;
             if (quotaLoading) {
-                md.appendMarkdown('Antigravity Panel: Detecting...\n\n');
+                md.appendMarkdown(`Antigravity Panel: ${vscode.l10n.t('Detecting...')}\n\n`);
             }
             // Hidden header row (required for markdown table) + spacer column
             md.appendMarkdown('|  |  |  |  |\n');
@@ -216,7 +216,7 @@ export class StatusBarManager implements vscode.Disposable {
             md.appendMarkdown(tooltipRows.join('\n'));
             this.item.tooltip = md;
         } else {
-            this.item.tooltip = quotaLoading ? "Antigravity Panel: Detecting..." : "Antigravity Panel";
+            this.item.tooltip = quotaLoading ? `Antigravity Panel: ${vscode.l10n.t('Detecting...')}` : "Antigravity Panel";
         }
         this.item.show();
     }
@@ -226,7 +226,7 @@ export class StatusBarManager implements vscode.Disposable {
      * Example: "Flash 75% 2h 30m" or "Pro 100% Ready"
      */
     private formatCombinedDisplay(group: StatusBarGroupItem): string {
-        return `${group.shortLabel} ${group.percentage}% ${group.resetTime}`;
+        return `${group.shortLabel} ${Math.round(group.percentage)}% ${group.resetTime}`;
     }
 
     /** The tighter of the 5-hour and weekly limits decides the status color */

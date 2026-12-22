@@ -113,7 +113,9 @@ export class UsageChart extends LitElement {
                 ⏱️${runwayText}
               </span>
             ` : (prediction ? html`
-              <span data-tooltip="${t?.stableStatusTooltip || 'Quota usage status: Stable'}">
+              <span data-tooltip="${prediction.runway === 'Stable'
+        ? (t?.stableStatusTooltip || 'Quota usage status: Stable')
+        : (t?.runwayTooltip || 'Runway: Estimated remaining time before quota is exhausted')}">
                 ⏱️${runwayText}
               </span>
             ` : nothing)}

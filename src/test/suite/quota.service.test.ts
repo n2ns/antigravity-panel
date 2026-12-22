@@ -458,6 +458,27 @@ suite('QuotaService Test Suite', () => {
             assert.deepStrictEqual(snapshot!.weeklyLimits, []);
         });
 
+        test('should keep the last buckets when one summary request fails, until the server changes', async () => {
+            service.mockResponse = validResponse;
+            service.summaryResponse = summary([{ bucketId: '3p-5h', window: '5h', remainingFraction: 1 }]);
+            await service.fetchQuota();
+
+            for (const failure of [new Error('timeout'), { statusCode: 503, data: null }]) {
+                service.summaryResponse = failure;
+                const snapshot = await service.fetchQuota();
+                assert.strictEqual(snapshot!.fiveHourLimits?.[0].remainingPercentage, 100);
+                assert.strictEqual(snapshot!.summaryFailed, undefined);
+            }
+
+            service.setServerInfo({ port: 5678, csrfToken: 'token', pid: 101 } as any);
+            const other = await service.fetchQuota();
+            assert.strictEqual(other!.fiveHourLimits, undefined);
+            assert.strictEqual(other!.summaryFailed, true);
+
+            service.summaryResponse = { statusCode: 404, data: null };
+            assert.strictEqual((await service.fetchQuota())!.summaryFailed, undefined, 'a server without the RPC is not a failure');
+        });
+
         test('should preserve disabled flag on summary buckets while leaving active buckets unset', async () => {
             service.mockResponse = validResponse;
             service.summaryResponse = summary([

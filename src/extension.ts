@@ -111,6 +111,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   let cacheService: CacheService | undefined;
   let storageService: StorageService | undefined;
 
+  const warnNotReady = () => {
+    vscode.window.showWarningMessage(
+      vscode.l10n.t("Toolkit is still initializing or failed to start. Try reloading the window.")
+    );
+  };
+
   // === Phase 1: Register Commands FIRST ===
   // Guarantees "command not found" never happens, even if Phase 2 throws.
   // Commands that depend on services use a null-guard and show a user-friendly
@@ -121,9 +127,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.commands.registerCommand("tfa.refreshQuota", async () => {
       if (!appViewModel) {
-        vscode.window.showWarningMessage(
-          vscode.l10n.t("Toolkit is still initializing or failed to start. Try reloading the window.")
-        );
+        warnNotReady();
         return;
       }
       // refreshNow() also starts a reconnect when the fetch fails (not on HTTP 401/403)
@@ -168,11 +172,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
     vscode.commands.registerCommand("tfa.cleanCache", async () => {
-      if (!appViewModel) return;
+      if (!appViewModel) return warnNotReady();
       await appViewModel.cleanCache();
     }),
     vscode.commands.registerCommand("tfa.showCacheSize", () => {
-      if (!appViewModel) return;
+      if (!appViewModel) return warnNotReady();
       const state = appViewModel.getState();
       vscode.window.showInformationMessage(vscode.l10n.t("Cache size: {0}", state.cache.formattedTotal));
     }),
@@ -193,7 +197,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await vscode.commands.executeCommand('markdown.showPreview', disclaimerUri);
     }),
     vscode.commands.registerCommand("tfa.toggleAutoAccept", async () => {
-      if (!appViewModel) return;
+      if (!appViewModel) return warnNotReady();
       await appViewModel.toggleAutoAccept();
       const state = appViewModel.getState();
       if (state.automation.enabled) {

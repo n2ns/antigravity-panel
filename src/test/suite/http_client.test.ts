@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as http from 'http';
 import * as https from 'https';
+import * as net from 'net';
 import { httpRequest, testPort, clearProtocolCache, isLocalOrPrivateHost, normalizeRequestHostname } from '../../shared/utils/http_client';
 import { ProcessFinder } from '../../shared/platform/process_finder';
 
@@ -183,6 +184,64 @@ suite('HttpClient Test Suite', function () {
 
             assert.strictEqual(httpsResponse.protocol, 'https');
             assert.strictEqual(httpsResponse.data.phase, 'https');
+        } finally {
+            await close(server);
+        }
+    });
+
+    test('a TLS port that times out once is not remembered as plain HTTP', async () => {
+        let stalled = true;
+        const server = https.createServer({ key: TEST_TLS_KEY, cert: TEST_TLS_CERT }, (_req, res) => {
+            if (stalled) return;
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end('{}');
+        });
+        const tlsPort = await listen(server);
+        // Go's TLS server answers a plaintext request with this 400; Node's closes the socket
+        const sockets: net.Socket[] = [];
+        const front = net.createServer(socket => {
+            sockets.push(socket);
+            socket.once('data', chunk => {
+                if (chunk[0] !== 0x16) {
+                    socket.end('HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n');
+                    return;
+                }
+                const upstream = net.connect(tlsPort, '127.0.0.1');
+                sockets.push(upstream);
+                upstream.on('error', () => socket.destroy());
+                upstream.write(chunk);
+                socket.pipe(upstream).pipe(socket);
+            });
+            socket.on('error', () => { });
+        });
+
+        try {
+            await new Promise<void>(resolve => front.listen(0, '127.0.0.1', resolve));
+            const port = (front.address() as net.AddressInfo).port;
+            const request = () => httpRequest({ hostname: '127.0.0.1', port, path: '/', method: 'GET', timeout: 300 });
+
+            await assert.rejects(request(), /HTTPS request timeout/);
+            stalled = false;
+            const response = await request();
+            assert.strictEqual(response.protocol, 'https');
+            assert.strictEqual(response.statusCode, 200);
+        } finally {
+            sockets.forEach(socket => socket.destroy());
+            await close(server);
+            await new Promise<void>(resolve => front.close(() => resolve()));
+        }
+    });
+
+    test('a 400 from a plain HTTP server keeps its status and body', async () => {
+        const server = http.createServer((_req, res) => {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end('{"message":"bad argument"}');
+        });
+        const port = await listen(server);
+        try {
+            const response = await httpRequest<{ message: string }>({ hostname: '127.0.0.1', port, path: '/', method: 'GET' });
+            assert.strictEqual(response.statusCode, 400);
+            assert.strictEqual(response.data.message, 'bad argument');
         } finally {
             await close(server);
         }

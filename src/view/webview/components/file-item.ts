@@ -4,6 +4,7 @@
 
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import type { WindowWithVsCode } from '../types.js';
 import { getFileIcon, getFileIconColorClass } from '../styles/shared.js';
 
 @customElement('file-item')
@@ -50,7 +51,7 @@ export class FileItemComponent extends LitElement {
         <i class="${this._getIconClass()}"></i>
         <span class="file-name">${this.name}</span>
         <div class="file-actions">
-          <button class="file-action-btn" title="Delete File" @click=${this._onDelete}>
+          <button class="file-action-btn" title="${(window as unknown as WindowWithVsCode).__TRANSLATIONS__?.deleteFile || 'Delete File'}" @click=${this._onDelete}>
             <i class="codicon codicon-trash"></i>
           </button>
         </div>

@@ -139,6 +139,11 @@ async function requestWithProtocolFallback<T>(
       debugLog(`${primaryProtocol.toUpperCase()} failed for ${hostname}:${port}, trying ${fallbackProtocol.toUpperCase()} fallback...`);
       try {
         const result = await doRequest<T>(options, fallbackProtocol, true);
+        // A TLS port answers plaintext with 400. Unless the HTTPS attempt showed that the port
+        // speaks plaintext, it failed for another reason (e.g. a timeout): report that instead
+        // of remembering HTTP for this port
+        if (fallbackProtocol === "http" && result.statusCode === 400
+          && !/wrong version number/i.test(String(primaryError))) throw primaryError;
         setCachedProtocol(hostname, port, fallbackProtocol);
         debugLog(`${fallbackProtocol.toUpperCase()} fallback succeeded for ${hostname}:${port}`);
         return result;

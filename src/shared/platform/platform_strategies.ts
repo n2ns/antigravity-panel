@@ -378,7 +378,8 @@ export class UnixStrategy implements PlatformStrategy {
    * Used when detection fails to help troubleshoot
    */
   getDiagnosticCommand(): string {
-    return `ps aux | grep -E 'language|antigravity|agy' | grep -v grep`;
+    // No user column: the output goes into public issue reports
+    return `ps -A -ww -o pid,ppid,args | grep -E 'language|antigravity|agy' | grep -v grep`;
   }
 
   /**

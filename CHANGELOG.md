@@ -5,6 +5,25 @@
 ### Changed
 
 - **Backend Not Running**: When the process list shows that no Antigravity backend is running, the notification now says what to do (start Antigravity IDE or the `agy` CLI, or restart the IDE once a running Windows update has finished) instead of offering an issue report. **Feedback** is still offered when a backend may be running but the panel cannot use it.
+- **Commit Message Endpoints**: Redirects are no longer followed, because the new address would receive the staged diff (and, for Anthropic-format endpoints, the API key) without the endpoint checks. Configure the final URL.
+
+### Security
+
+- **Auto-Accept Danger Check**: Destructive commands wrapped in quotes or brackets, also nested (for example `bash -c "git reset --hard"` or `powershell -Command "Remove-Item … -Recurse"`) and `git -C` with a quoted path are now left for manual review instead of being run.
+- **Feedback Reports**: The process diagnostics no longer include the user name column on macOS and Linux, and Windows user names and workspace paths that contain spaces are fully redacted.
+
+### Fixed
+
+- **Connection Stuck on HTTP Errors**: After a single HTTPS timeout, the panel could remember the Language Server's port as plain HTTP and get HTTP 400 on every request until the window was reloaded.
+- **False Usage After a Failed Quota Summary**: When the 5-hour and weekly limits could not be fetched once, the weekly value was recorded as 5-hour usage, which added consumption that never happened and could show a false "Quota reset" or low quota notification. The last known limits are now used for up to 10 minutes.
+- **Usage Rate After a Reset While Closed**: A quota reset that happens while the window is closed or reloading is now marked, so the usage rate no longer includes consumption from before it.
+- **Runway at 0%**: An exhausted pool showed "Usage stable"; it now shows `~0m`.
+- **Status Bar Color**: The color is now picked from the exact percentage (19.6% is below a 20% threshold although it reads 20%), and `tfa.status.quotaWindow: "weekly"` also follows a lower 5-hour limit.
+- **Auto-Accept Switch**: When the setting could not be saved (for example because `settings.json` is invalid), turning Auto-Accept on left it running with the switch off, and turning it off could be undone by the next settings change. It now stays off in both cases.
+- **Deleting a Task in Use**: When a conversation file is locked, deleting its task now reports the error instead of leaving the file behind silently.
+- **Commit Message Target & Truncation**: The message is no longer written into another repository when the current one is not open in Source Control (it is copied to the clipboard), and a truncated answer from an OpenAI-compatible endpoint is reported as an error. The output limit for these endpoints is now 4096 tokens.
+- **Commands After a Failed Start**: Clean Cache, Show Cache Size and Toggle Auto-Accept now say that the extension did not start instead of doing nothing.
+- **Untranslated Text**: The status bar's detecting and failure messages, its cache label, and the tooltips of the cache tree's sort and delete buttons, now follow the display language.
 
 ## [2.9.2] - 2026-12-23
 

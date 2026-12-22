@@ -7,7 +7,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import type { FolderItem } from '../types.js';
+import type { FolderItem, WindowWithVsCode } from '../types.js';
 
 import './folder-node.js';
 
@@ -74,6 +74,7 @@ export class FolderTree extends LitElement {
   }
 
   protected render() {
+    const t = (window as unknown as WindowWithVsCode).__TRANSLATIONS__;
     const chevronIcon = this.collapsed ? 'codicon-chevron-right' : 'codicon-chevron-down';
 
     return html`
@@ -85,23 +86,23 @@ export class FolderTree extends LitElement {
             <span class="sort-controls" @click=${(e: Event) => e.stopPropagation()}>
               <button
                 class="sort-btn ${this.sortMode === 'date' ? 'active' : ''}"
-                title="Newest first"
-                aria-label="Sort by date, newest first"
+                title="${t?.sortNewest || 'Newest first'}"
+                aria-label="${t?.sortNewestLabel || 'Sort by date, newest first'}"
                 aria-pressed="${this.sortMode === 'date'}"
                 @click=${(e: Event) => this._onSortClick('date', e)}>
                 <i class="codicon codicon-history"></i>
               </button>
               <button
                 class="sort-btn ${this.sortMode === 'size' ? 'active' : ''}"
-                title="Largest first"
-                aria-label="Sort by size, largest first"
+                title="${t?.sortLargest || 'Largest first'}"
+                aria-label="${t?.sortLargestLabel || 'Sort by size, largest first'}"
                 aria-pressed="${this.sortMode === 'size'}"
                 @click=${(e: Event) => this._onSortClick('size', e)}>
                 <i class="codicon codicon-sort-precedence"></i>
               </button>
             </span>
           ` : nothing}
-          <span class="section-stats">${this.loading ? 'Loading...' : this.stats}</span>
+          <span class="section-stats">${this.loading ? (t?.loading || 'Loading...') : this.stats}</span>
         </div>
         <div class="tree-container ${this.collapsed ? 'hidden' : ''}">
           ${this._renderContent()}

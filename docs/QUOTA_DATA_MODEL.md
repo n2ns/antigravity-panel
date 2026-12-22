@@ -19,7 +19,7 @@ Quota data comes from the local Antigravity Language Server:
 /exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary
 ```
 
-`GetUserStatus` provides the credits and the per-model quota rows. `RetrieveUserQuotaSummary` provides the per-group weekly and 5-hour limits that the IDE shows in Settings → Models; the panel extracts both weekly and 5-hour summary buckets. It is requested after every successful `GetUserStatus` and is optional: a server without it, an error, or an unexpected shape only leaves the summary limits out and never fails the quota fetch.
+`GetUserStatus` provides the credits and the per-model quota rows. `RetrieveUserQuotaSummary` provides the per-group weekly and 5-hour limits that the IDE shows in Settings → Models; the panel extracts both weekly and 5-hour summary buckets. It is requested after every successful `GetUserStatus` and is optional: a server without it, an error, or an unexpected shape never fails the quota fetch. When the request fails temporarily (network error, HTTP 429 or 5xx other than 501), the last buckets of the same server are reused for up to 10 minutes; without them the snapshot is marked `summaryFailed`, and pools with a 5-hour bucket show their model rows but are left out of history, reset and drain detection and low quota notifications for that refresh. In the other cases the summary limits are left out.
 
 ### 1.2 Raw data
 

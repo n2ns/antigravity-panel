@@ -80,6 +80,10 @@ export class AppViewModel implements vscode.Disposable {
     private _contextFilesCache = new Map<string, FileItem[]>();
     private _prevConfig: TfaConfig | null = null;
 
+    /** Last seen value of tfa.system.autoAccept */
+    private _autoAcceptSetting = false;
+    private _autoAcceptToggle: Promise<void> = Promise.resolve();
+
     constructor(
         private readonly quotaService: IQuotaService,
         private readonly cacheService: ICacheService,
@@ -103,6 +107,7 @@ export class AppViewModel implements vscode.Disposable {
             this.automationService.start();
         }
         this._state.automation.enabled = initialAutoAccept;
+        this._autoAcceptSetting = initialAutoAccept;
         this._state.automation.status = this.automationService.getStatus();
         this.automationService.onStatusChange(status => {
             if (this._disposed) return;
@@ -420,10 +425,14 @@ export class AppViewModel implements vscode.Disposable {
             deleteLabel
         );
         if (confirm === deleteLabel) {
-            await this.cacheService.deleteTask(taskId);
-            this._expandedTasks.delete(taskId);
-            this._taskFilesCache.delete(taskId); // Clear file cache
-            await this.refreshCache();
+            try {
+                await this.cacheService.deleteTask(taskId);
+            } finally {
+                // The task folder may be gone although a conversation file could not be deleted
+                this._expandedTasks.delete(taskId);
+                this._taskFilesCache.delete(taskId); // Clear file cache
+                await this.refreshCache();
+            }
         }
     }
 
@@ -536,26 +545,36 @@ export class AppViewModel implements vscode.Disposable {
     /**
      * Toggle the auto-accept automation
      */
-    async toggleAutoAccept(): Promise<void> {
+    /** Toggles run one after another, so a second one sees the result of the first */
+    toggleAutoAccept(): Promise<void> {
+        const toggle = this._autoAcceptToggle.then(() => this.switchAutoAccept());
+        this._autoAcceptToggle = toggle.catch(() => undefined);
+        return toggle;
+    }
+
+    private async switchAutoAccept(): Promise<void> {
         // Auto-Accept acts on Antigravity commands and its Agent panel only
         if (this.backend === 'cli') return;
         const newValue = !this._state.automation.enabled;
 
-        // 1. Update Service
-        if (newValue) {
-            this.automationService.start();
-        } else {
-            this.automationService.stop();
+        // Stop before the setting is written, start only once it is: when the write
+        // fails, the automation is off either way
+        try {
+            if (!newValue) this.applyAutoAccept(false);
+            await this.configManager.update('system.autoAccept', newValue);
+            this._autoAcceptSetting = newValue;
+            this.applyAutoAccept(newValue);
+        } finally {
+            this._onStateChange.fire(this._state);
         }
+    }
 
-        // 2. Update Local State
-        this._state.automation.enabled = newValue;
-
-        // 3. Update Configuration (Persistent)
-        await this.configManager.update('system.autoAccept', newValue);
-
-        // 4. Notify UI
-        this._onStateChange.fire(this._state);
+    /** Start or stop the automation service and record it in the state */
+    private applyAutoAccept(enabled: boolean): void {
+        if (enabled === this._state.automation.enabled) return;
+        if (enabled) this.automationService.start();
+        else this.automationService.stop();
+        this._state.automation.enabled = enabled;
     }
 
     private async persistTreeState(): Promise<void> {
@@ -596,11 +615,11 @@ export class AppViewModel implements vscode.Disposable {
         this.automationService.updateInterval(interval);
         this.automationService.setAcceptTerminalCommands(this.configManager.get('system.autoAcceptTerminal', false));
 
-        if (autoAccept !== this._state.automation.enabled) {
-            if (autoAccept) this.automationService.start();
-            else this.automationService.stop();
-
-            this._state.automation.enabled = autoAccept;
+        // Only a change of the setting itself counts: after a failed write the switch differs from it
+        const settingChanged = autoAccept !== this._autoAcceptSetting;
+        this._autoAcceptSetting = autoAccept;
+        if (settingChanged && autoAccept !== this._state.automation.enabled) {
+            this.applyAutoAccept(autoAccept);
             this._onStateChange.fire(this._state);
         }
 
@@ -637,11 +656,11 @@ export class AppViewModel implements vscode.Disposable {
             if (this._disposed || !snapshot) return false;
             const groups = this.aggregateGroups(snapshot);
             const activeGroupId = this.detectActiveGroup(this._state.quota, groups);
-            const currentRemaining = groups.find(g => g.id === activeGroupId)?.remaining || 0;
+            const activeGroup = groups.find(g => g.id === activeGroupId);
             this._state.quota = {
                 groups,
                 activeGroupId,
-                chart: this.buildChartData(activeGroupId, currentRemaining),
+                chart: this.buildChartData(activeGroupId, activeGroup),
                 displayItems: this.buildDisplayItems(groups)
             };
             return true;
@@ -656,9 +675,16 @@ export class AppViewModel implements vscode.Disposable {
         const newGroups = this.aggregateGroups(snapshot);
         const pools = this.strategyManager.getQuotaPools();
         const observedRemaining = new Map<string, number>();
+        // Without the summary, a pool with a 5-hour bucket has only model rows, which may
+        // carry the weekly value: show them, but keep them out of history and drain/reset checks
+        const unobserved = new Set<string>();
         for (const group of newGroups) {
             if (group.fiveHourDisabled) continue;
             const pool = pools.find(p => p.id === group.id);
+            if (snapshot.summaryFailed && pool?.fiveHourBucketId) {
+                unobserved.add(group.id);
+                continue;
+            }
             const fiveHour = pool ? this.getFiveHourForPool(snapshot, pool) : undefined;
             if (fiveHour && !fiveHour.disabled) {
                 observedRemaining.set(group.id, fiveHour.rawRemaining);
@@ -669,13 +695,12 @@ export class AppViewModel implements vscode.Disposable {
         }
         const activeGroupId = this.detectActiveGroup(prevState, newGroups);
         const activeGroup = newGroups.find(g => g.id === activeGroupId);
-        const currentRemaining = activeGroup?.remaining || 0;
 
         // === Quota reset detection: compare with previous remaining to reset consumption rate ===
         const RESET_THRESHOLD_PP = 0.1;
         const resetGroups: string[] = [];
         for (const group of newGroups) {
-            if (!group.hasData || group.fiveHourDisabled) continue;
+            if (!group.hasData || group.fiveHourDisabled || unobserved.has(group.id)) continue;
             const currentObserved = observedRemaining.get(group.id) ?? group.remaining;
             const prev = this._prevGroupRemaining.get(group.id);
             if (prev !== undefined) {
@@ -690,8 +715,10 @@ export class AppViewModel implements vscode.Disposable {
                     this.trackIdleDrain(group, prev, currentObserved);
                 }
             } else {
-                // First live value this session: check for drain while the IDE was closed
-                this.checkOfflineDrain(group, currentObserved);
+                // First live value this session: compare with the last one of the previous session
+                const last = this.getLastRecordedPoint(group.id);
+                if (last && currentObserved > last.value + RESET_THRESHOLD_PP) resetGroups.push(group.id);
+                this.checkOfflineDrain(group, currentObserved, last);
             }
             this._prevGroupRemaining.set(group.id, currentObserved);
         }
@@ -701,14 +728,14 @@ export class AppViewModel implements vscode.Disposable {
 
         const quotaRecord: Record<string, number> = {};
         for (const group of newGroups) {
-            if (group.hasData && !group.fiveHourDisabled) {
+            if (group.hasData && !group.fiveHourDisabled && !unobserved.has(group.id)) {
                 quotaRecord[group.id] = observedRemaining.get(group.id) ?? group.remaining;
             }
         }
         await this.storageService.recordQuotaPoint(quotaRecord, resetGroups);
         if (!this.isCurrentQuotaRefresh(refreshVersion)) return false;
 
-        const chart = this.buildChartData(activeGroupId, currentRemaining);
+        const chart = this.buildChartData(activeGroupId, activeGroup);
 
         const displayItems = this.buildDisplayItems(newGroups);
 
@@ -771,7 +798,8 @@ export class AppViewModel implements vscode.Disposable {
 
         // Trigger notifications for all groups (including inactive pools and their weekly limits)
         for (const group of newGroups) {
-            this.checkQuotaNotifications(group);
+            // The value of an unobserved pool may be the weekly one, so it triggers no 5-hour warning
+            if (!unobserved.has(group.id)) this.checkQuotaNotifications(group);
         }
         return true;
     }
@@ -799,32 +827,34 @@ export class AppViewModel implements vscode.Disposable {
         this._notificationCooldowns.set(cooldownKey, now);
     }
 
+    /** Newest history value of a group; before recordQuotaPoint() it belongs to the previous cycle or session */
+    private getLastRecordedPoint(groupId: string): { value: number; timestamp: number } | undefined {
+        const history = this.storageService.getRecentHistory(7 * 24 * 60);
+        for (let i = history.length - 1; i >= 0; i--) {
+            const value = history[i].usage[groupId];
+            if (value !== undefined) return { value, timestamp: history[i].timestamp };
+        }
+        return undefined;
+    }
+
     /**
      * Warn when the first live value of a session sits far below the last value
      * persisted by the previous session — quota drained while the IDE was closed.
      * Skipped when a reset fell inside the offline window: the old value is then
      * not a valid baseline for the comparison.
      */
-    private checkOfflineDrain(group: QuotaGroupState, currentRemaining: number): void {
+    private checkOfflineDrain(
+        group: QuotaGroupState,
+        currentRemaining: number,
+        last: { value: number; timestamp: number } | undefined
+    ): void {
         if (this._offlineDrainChecked.has(group.id)) return;
         this._offlineDrainChecked.add(group.id);
 
-        // Runs before this cycle's recordQuotaPoint, so the newest matching
-        // history point still belongs to the previous session.
-        const history = this.storageService.getRecentHistory(7 * 24 * 60);
-        let lastValue: number | undefined;
-        let lastTimestamp = 0;
-        for (let i = history.length - 1; i >= 0; i--) {
-            const value = history[i].usage[group.id];
-            if (value !== undefined) {
-                lastValue = value;
-                lastTimestamp = history[i].timestamp;
-                break;
-            }
-        }
-        if (lastValue === undefined) return;
+        if (!last) return;
+        const lastTimestamp = last.timestamp;
 
-        const drop = lastValue - currentRemaining;
+        const drop = last.value - currentRemaining;
         if (drop < AppViewModel.ABNORMAL_DRAIN_THRESHOLD_PP) return;
 
         const stored = this.storageService.getLastSnapshot<QuotaSnapshot>();
@@ -1233,7 +1263,7 @@ export class AppViewModel implements vscode.Disposable {
         return activeId;
     }
 
-    private buildChartData(activeGroupId: string, currentRemaining: number): UsageChartData {
+    private buildChartData(activeGroupId: string, activeGroup: QuotaGroupState | undefined): UsageChartData {
         const config = this.configManager.getConfig();
         const displayMinutes = config["dashboard.historyRange"];
         const pollingMinutes = config["dashboard.refreshRate"] / 60;
@@ -1276,7 +1306,7 @@ export class AppViewModel implements vscode.Disposable {
             };
         });
 
-        const prediction = this.calculatePrediction(filteredBuckets, activeGroupId, currentRemaining, config, bucketMinutes, maxSampleGapMs);
+        const prediction = this.calculatePrediction(filteredBuckets, activeGroupId, activeGroup?.hasData ? activeGroup.remaining : undefined, config, bucketMinutes, maxSampleGapMs);
 
         return {
             buckets: filteredBuckets.map(({ endTime, items }) => ({ endTime, items })),
@@ -1312,7 +1342,7 @@ export class AppViewModel implements vscode.Disposable {
     private calculatePrediction(
         buckets: UsageBucket[],
         activeGroupId: string,
-        currentRemaining: number,
+        currentRemaining: number | undefined,
         config: TfaConfig,
         bucketMinutes: number,
         maxSampleGapMs: number
@@ -1365,7 +1395,9 @@ export class AppViewModel implements vscode.Disposable {
         const elapsedHours = Math.max(now - rateStart, bucketMinutes * 60_000) / 3_600_000;
         const usageRate = elapsedHours > 0 ? totalUsage / elapsedHours : 0;
         let runway = 'Stable';
-        if (usageRate > 0 && currentRemaining > 0) {
+        if (currentRemaining !== undefined && currentRemaining <= 0) {
+            runway = '~0m';
+        } else if (usageRate > 0 && currentRemaining !== undefined) {
             const hoursUntilReset =
                 this.getHoursUntilResetForGroup(activeGroupId) ?? QUOTA_RESET_HOURS_FALLBACK;
             const estimatedUsageBeforeReset = usageRate * hoursUntilReset;
@@ -1579,11 +1611,11 @@ export class AppViewModel implements vscode.Disposable {
                     id: g.id,
                     label: g.label,
                     shortLabel: config?.shortLabel || g.label.substring(0, 3),
-                    percentage: Math.round(g.remaining),
+                    percentage: g.remaining,
                     resetTime: g.resetTime,
                     ...(g.fiveHourDisabled ? { fiveHourDisabled: true } : {}),
                     weekly: g.weekly
-                        ? { percentage: Math.round(g.weekly.remaining), resetTime: g.weekly.resetTime }
+                        ? { percentage: g.weekly.remaining, resetTime: g.weekly.resetTime }
                         : undefined
                 };
             });
@@ -1732,12 +1764,10 @@ export class AppViewModel implements vscode.Disposable {
                     ? restoredActiveId
                     : restoredGroups.find(group => group.hasData)?.id ?? restoredGroups[0]?.id ?? 'gemini';
 
-                // Find active group's current remaining percentage
                 const activeGroup = restoredGroups.find(group => group.id === activeGroupId);
-                const currentRemaining = activeGroup?.remaining || 0;
 
                 // Rebuild chart from history
-                const chart = this.buildChartData(activeGroupId, currentRemaining);
+                const chart = this.buildChartData(activeGroupId, activeGroup);
 
                 this._state.quota = {
                     ...cachedQuota,

@@ -267,13 +267,13 @@ const commands = {
             const service = new AutomationService();
             service.setAcceptTerminalCommands(args.includes('--terminal'));
             script = service.getClickerScript()
-                .replace('clickElement(el);', '/* dry run */')
+                .replace('clickElement(el, !isExpander);', '/* dry run */')
                 .replace('el.dataset.aaTs = String(now);', '/* dry run */');
             service.dispose();
         } finally {
             fs.rmSync(bundle, { force: true });
         }
-        if (script.includes('clickElement(el);') || script.includes('el.dataset.aaTs = String(now);')) {
+        if (/clickElement\(el\b/.test(script) || script.includes('el.dataset.aaTs = ')) {
             throw new Error('Could not strip the click from the scan; refusing to run it');
         }
         const { page } = await findDevSidebar();

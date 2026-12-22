@@ -117,6 +117,8 @@ export interface QuotaSnapshot {
   weeklyLimits?: WeeklyLimitInfo[];
   /** Official 5-hour limits; absent when the server does not provide the quota summary */
   fiveHourLimits?: QuotaBucketInfo[];
+  /** True when the summary request failed (not merely unsupported) and no recent buckets were available */
+  summaryFailed?: boolean;
 }
 
 /**

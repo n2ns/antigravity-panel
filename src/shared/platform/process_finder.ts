@@ -81,8 +81,9 @@ export function classifyBackendAbsence(listing: string): BackendAbsence | null {
 export function sanitizeDiagnostics(text: string): string {
   return text
     .replace(/(--(?:extension_server_)?csrf_token(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
-    .replace(/(--(?:workspace_id|add-dir)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1***REDACTED***")
-    .replace(/([A-Za-z]:\\Users\\)([^\\\s"']+)/gi, "$1***")
+    // Unquoted paths may contain spaces: redact up to the next flag, like extractCliArgument()
+    .replace(/(--(?:workspace_id|add-dir)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\r\n]*?(?=\s+["']?--?[a-z]|[\r\n]|$))/gi, "$1***REDACTED***")
+    .replace(/([A-Za-z]:\\Users\\)(?:[^\\\r\n"']+(?=\\)|[^\\\s"']+)/gi, "$1***")
     .replace(/(\/(?:Users|home)\/)([^/\s"']+)/gi, "$1***");
 }
 

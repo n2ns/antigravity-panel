@@ -668,6 +668,21 @@ suite('CacheService Test Suite', () => {
             readdirStub = undefined;
         });
 
+        test('deleteTask keeps -wal/-shm and surfaces the error when the conversation .db is in use', async () => {
+            const id = '11111111-2222-4333-8444-555555555555';
+            for (const ext of ['.pb', '.db', '.db-wal', '.db-shm']) {
+                await fs.promises.writeFile(path.join(conversationsDir, id + ext), ext);
+            }
+            const realRm = fs.promises.rm.bind(fs.promises);
+            rmStub = sinon.stub(fs.promises, 'rm').callsFake(((target: fs.PathLike, ...rest: unknown[]) =>
+                path.basename(String(target)) === `${id}.db`
+                    ? Promise.reject(Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }))
+                    : (realRm as (...args: unknown[]) => Promise<void>)(target, ...rest)) as typeof fs.promises.rm);
+
+            await assert.rejects(cacheService.deleteTask(id), /EBUSY/);
+            assert.deepStrictEqual((await fs.promises.readdir(conversationsDir)).sort(), [`${id}.db`, `${id}.db-shm`, `${id}.db-wal`]);
+        });
+
         test('deleteContext keeps -wal/-shm if .db deletion fails (even when listed first) and surfaces the error', async () => {
             await fs.promises.writeFile(path.join(contextsDir, 'ctx1.db'), 'db');
             await fs.promises.writeFile(path.join(contextsDir, 'ctx1.db-wal'), 'wal');

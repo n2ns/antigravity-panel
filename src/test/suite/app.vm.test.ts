@@ -1126,7 +1126,7 @@ suite('AppViewModel Test Suite', () => {
 
             assert.strictEqual(displayItems.find(item => item.label === 'Gemini')?.weekly?.remaining, 15.4);
             const statusGemini = vm.getStatusBarData().allGroups.find(g => g.id === 'gemini');
-            assert.deepStrictEqual(statusGemini?.weekly, { percentage: 15, resetTime: '4d 3h' });
+            assert.deepStrictEqual(statusGemini?.weekly, { percentage: 15.4, resetTime: '4d 3h' });
         });
 
         test('should leave weekly out when the server sent no quota summary', async () => {
@@ -1519,6 +1519,134 @@ suite('AppViewModel Test Suite', () => {
             assert.deepStrictEqual(records.map(record => record.usage), [{ gemini: 10 }, { gemini: 10 }]);
             assert.deepStrictEqual(records[1].resets, []);
             assert.strictEqual((vscode.window as any).lastInfoMessage, undefined);
+        });
+    });
+
+    test('a failed quota summary does not write model-row values to the 5-hour history', async () => {
+        const records: Record<string, number>[] = [];
+        (vscode.window as any).lastWarningMessage = undefined;
+        mockStorage.recordQuotaPoint = async usage => { records.push(usage); };
+        mockQuota.fetchQuota = async () => ({
+            timestamp: new Date(),
+            summaryFailed: true,
+            models: [{
+                modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 15, isExhausted: false,
+                resetTime: new Date(Date.now() + 3 * 24 * 3_600_000), timeUntilReset: '3d'
+            }]
+        });
+
+        await vm.refreshQuota();
+
+        assert.ok(records.every(usage => usage.gemini === undefined));
+        assert.strictEqual(vm.getState().quota.groups.find(g => g.id === 'gemini')?.remaining, 15);
+        assert.strictEqual((vscode.window as any).lastWarningMessage, undefined, 'the value may be the weekly one');
+    });
+
+    test('a reset that happened while the window was closed is marked in the history', async () => {
+        const resets: (string[] | undefined)[] = [];
+        mockStorage.recordQuotaPoint = async (_usage, resetGroups) => { resets.push(resetGroups); };
+        mockStorage.getRecentHistory = () => [{ timestamp: Date.now() - 20 * 60_000, usage: { gemini: 20 } }];
+        mockQuota.fetchQuota = async () => ({
+            timestamp: new Date(),
+            models: [{
+                modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 100, isExhausted: false,
+                resetTime: new Date(Date.now() + 5 * 3_600_000), timeUntilReset: '5h'
+            }]
+        });
+
+        await vm.refreshQuota();
+        await vm.refreshQuota();
+
+        assert.deepStrictEqual(resets, [['gemini'], []]);
+    });
+
+    test('an exhausted pool with recent consumption is not reported as stable', async () => {
+        const now = Date.now();
+        mockStorage.calculateUsageBuckets = () => [{
+            startTime: now - 60_000, endTime: now, items: [{ groupId: 'gemini', usage: 10, color: '' }]
+        }];
+        mockQuota.fetchQuota = async () => ({
+            timestamp: new Date(),
+            models: [{
+                modelId: 'MODEL_PLACEHOLDER_M47', label: 'Gemini 3 Flash', remainingPercentage: 0, isExhausted: true,
+                resetTime: new Date(now + 3_600_000), timeUntilReset: '1h'
+            }]
+        });
+
+        await vm.refreshQuota();
+
+        const prediction = vm.getState().quota.chart.prediction!;
+        assert.ok(prediction.usageRate > 0);
+        assert.strictEqual(prediction.runway, '~0m');
+
+        // Used up while the window was closed: nothing consumed in the chart window
+        mockStorage.calculateUsageBuckets = () => [];
+        await vm.refreshQuota();
+        assert.strictEqual(vm.getState().quota.chart.prediction!.runway, '~0m');
+    });
+
+    test('a pool without data is not reported as used up', async () => {
+        const now = Date.now();
+        mockStorage.calculateUsageBuckets = () => ['gemini', 'claude'].map(groupId => ({
+            startTime: now - 60_000, endTime: now, items: [{ groupId, usage: 10, color: '' }]
+        }));
+        mockQuota.fetchQuota = async () => ({ timestamp: new Date(), models: [] });
+
+        await vm.refreshQuota();
+
+        assert.strictEqual(vm.getState().quota.chart.prediction!.runway, 'Stable');
+    });
+
+    test('switching Auto-Accept twice in a row ends where it started', async () => {
+        await Promise.all([vm.toggleAutoAccept(), vm.toggleAutoAccept()]);
+        assert.strictEqual(vm.getState().automation.enabled, false);
+        assert.strictEqual(configManager.get('system.autoAccept', false), false);
+    });
+
+    test('deleteTask refreshes the tree when a file could not be deleted', async () => {
+        let scans = 0;
+        const getCacheInfo = mockCache.getCacheInfo;
+        mockCache.getCacheInfo = async () => { scans++; return getCacheInfo(); };
+        mockCache.deleteTask = async () => { throw new Error('EBUSY'); };
+        const confirm = sinon.stub(vscode.window, 'showWarningMessage').resolves('Delete' as any);
+        try {
+            await assert.rejects(vm.deleteTask('task-1'), /EBUSY/);
+        } finally {
+            confirm.restore();
+        }
+        assert.strictEqual(scans, 1);
+    });
+
+    suite('Auto-Accept toggle when the setting cannot be written', () => {
+        const createVm = (initial: boolean) => {
+            vm.dispose();
+            const calls: string[] = [];
+            const reader = new MockConfigReader() as MockConfigReader & IConfigReader;
+            reader.set('system.autoAccept', initial);
+            reader.update = async () => { throw new Error('settings.json is invalid'); };
+            vm = new AppViewModel(mockQuota, mockCache, mockStorage, new ConfigManager(reader), strategyManager, {
+                ...defaultMockAutomationService,
+                start: () => { calls.push('start'); },
+                stop: () => { calls.push('stop'); }
+            }, defaultMockContextService);
+            const pushed: boolean[] = [];
+            vm.onStateChange(state => { pushed.push(state.automation.enabled); });
+            return { calls, pushed };
+        };
+
+        test('turning on does not start the automation', async () => {
+            const { calls, pushed } = createVm(false);
+            await assert.rejects(vm.toggleAutoAccept(), /settings\.json/);
+            assert.deepStrictEqual(calls, []);
+            assert.strictEqual(pushed.at(-1), false);
+        });
+
+        test('turning off stops it, shows it, and an unrelated setting change does not restart it', async () => {
+            const { calls, pushed } = createVm(true);
+            await assert.rejects(vm.toggleAutoAccept(), /settings\.json/);
+            assert.strictEqual(pushed.at(-1), false);
+            await vm.onConfigurationChanged();
+            assert.deepStrictEqual(calls, ['start', 'stop']);
         });
     });
 

@@ -190,11 +190,17 @@ export class CacheService implements ICacheService {
         await fs.promises.rm(taskPath, { recursive: true, force: true });
 
         // Also delete the conversation files; keep -wal / -shm if the .db could not be deleted
+        let firstError: unknown = null;
         for (const ext of CONVERSATION_EXTENSIONS) {
-            const deleted = await fs.promises.rm(path.join(this.baseConversationsDir, `${taskId}${ext}`), { force: true })
-                .then(() => true, () => false);
-            if (!deleted && ext === '.db') break;
+            try {
+                await fs.promises.rm(path.join(this.baseConversationsDir, `${taskId}${ext}`), { force: true });
+            } catch (err) {
+                errorLog(`CacheService: failed to delete ${taskId}${ext}`, err);
+                firstError ??= err;
+                if (ext === '.db') break;
+            }
         }
+        if (firstError) throw firstError;
     }
 
     /** Delete order within a conversation group so .db precedes its -wal / -shm */

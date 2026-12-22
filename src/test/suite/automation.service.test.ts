@@ -1,5 +1,7 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
 import * as net from 'net';
+import * as path from 'path';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import { WebSocketServer } from 'ws';
@@ -695,6 +697,16 @@ suite('AutomationService Test Suite', () => {
         assert.strictEqual(harness.button.clickCount, 1, 'The button itself is clicked once');
     });
 
+    test('the devhost dry run removes the click from the scan it injects', () => {
+        const source = fs.readFileSync(path.join(__dirname, '../../../.claude/skills/devhost-debug/devhost.mjs'), 'utf8');
+        const removed = [...source.matchAll(/\.replace\('([^']+)', '\/\* dry run \*\/'\)/g)].map(match => match[1]);
+        assert.strictEqual(removed.length, 2);
+        let script = service['getClickerScript']();
+        for (const statement of removed) script = script.replace(statement, '');
+        assert.ok(!/clickElement\(el\b/.test(script), 'the dry run would click');
+        assert.ok(!script.includes('el.dataset.aaTs = '), 'the dry run would mark elements');
+    });
+
     test('danger patterns should catch destructive commands and spare ordinary ones', () => {
         const patterns = AutomationService['DANGER_PATTERNS'] as readonly RegExp[];
         const isDangerous = (text: string) => {
@@ -708,6 +720,12 @@ suite('AutomationService Test Suite', () => {
             // Coverage of the original rule: any -r/-f rm on a path under /, ~ or $HOME
             'rm -rf /usr', 'rm -rf /etc', 'rm -rf /tmp/build', 'rm -f /', 'rm -rf ~/Documents',
             'rm -rf ~/project/node_modules', 'rm -f ~/.cache/x', 'rm -rf $HOME/.config', 'rm -rf "$HOME/project"',
+            // Wrapped in another shell, a subshell or a quoted -C path
+            'bash -c "git reset --hard"', "ssh host 'cd app && git clean -fd'", '(git reset --hard)', '$(git clean -f)',
+            'powershell -command "remove-item c:\\build -recurse"', 'cmd /c "rmdir build /s"', 'bash -c "find ~ -delete"',
+            'git -C "/my dir" push --force', "git -C '/my dir' reset --hard", 'git --git-dir="/my dir/.git" clean -f',
+            'cmd /c "powershell -command \\"remove-item x -recurse\\""', 'bash -c "bash -c \\"git reset --hard\\""',
+            'git -c user.name="A B" push --force', 'git -C /a\\ b reset --hard',
             'git reset --hard', 'git reset --hard HEAD~1', 'git -C repo reset --hard origin/main', 'git reset HEAD~1 --hard',
             'git clean -f', 'git clean -fdx', 'git clean -xdf', 'git clean -d --force',
             'Remove-Item -Recurse -Force C:\\build', 'Remove-Item C:\\build -Recurse', 'Remove-Item . -r',

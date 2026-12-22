@@ -167,11 +167,12 @@ export interface StatusBarGroupItem {
     id: string;
     label: string;
     shortLabel: string;
+    /** Unrounded: thresholds compare the exact value, only the text is rounded */
     percentage: number;
     resetTime: string;
     /** True when the 5-hour bucket is disabled by the server and percentage/resetTime reflect weekly */
     fiveHourDisabled?: boolean;
-    /** Official weekly limit, rounded like `percentage` */
+    /** Official weekly limit, unrounded like `percentage` */
     weekly?: { percentage: number; resetTime: string };
 }
 

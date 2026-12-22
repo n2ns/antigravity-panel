@@ -31,6 +31,9 @@ const HTTP_TIMEOUT_MS = 12000;
 /** Per-group weekly and 5-hour limits, as shown in the IDE's Settings → Models */
 const QUOTA_SUMMARY_PATH = '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary';
 
+/** How long the last quota summary stands in for a failed request */
+const SUMMARY_REUSE_MS = 10 * 60_000;
+
 const REQUEST_METADATA = {
     metadata: {
         ideName: 'antigravity',
@@ -44,6 +47,8 @@ const REQUEST_METADATA = {
  */
 export class QuotaService implements IQuotaService {
     private serverInfo: LanguageServerInfo | null = null;
+    /** Last quota summary of the current server */
+    private lastSummary: { buckets: QuotaBucketInfo[]; at: number } | null = null;
     private configManager: ConfigManager;
     private updateCallback?: QuotaUpdateCallback;
     private errorCallback?: ErrorCallback;
@@ -60,6 +65,7 @@ export class QuotaService implements IQuotaService {
      */
     setServerInfo(info: LanguageServerInfo): void {
         this.serverInfo = info;
+        this.lastSummary = null;
     }
 
     /**
@@ -143,7 +149,16 @@ export class QuotaService implements IQuotaService {
             throw e;
         }
 
-        const summaryBuckets = await this.fetchSummaryBuckets();
+        const server = this.serverInfo;
+        let summaryBuckets = await this.fetchSummaryBuckets();
+        if (summaryBuckets === 'failed') {
+            // The model rows may carry the weekly value, so keep the recent buckets over one failure
+            const last = this.lastSummary;
+            summaryBuckets = last && Date.now() - last.at <= SUMMARY_REUSE_MS ? last.buckets : undefined;
+            if (!summaryBuckets) snapshot.summaryFailed = true;
+        } else if (server === this.serverInfo) {
+            this.lastSummary = summaryBuckets ? { buckets: summaryBuckets, at: Date.now() } : null;
+        }
         if (summaryBuckets) {
             snapshot.weeklyLimits = summaryBuckets.filter(b => b.window === 'weekly');
             snapshot.fiveHourLimits = summaryBuckets.filter(b => b.window === '5h');
@@ -153,15 +168,17 @@ export class QuotaService implements IQuotaService {
 
     /**
      * Fetch official quota summary buckets (both weekly and 5-hour limits). Optional data:
-     * older servers lack this RPC, so any failure only hides the summary limits and never fails the quota fetch.
+     * older servers lack this RPC (undefined), and a failed request ('failed') never fails the quota fetch.
      */
-    private async fetchSummaryBuckets(): Promise<QuotaBucketInfo[] | undefined> {
+    private async fetchSummaryBuckets(): Promise<QuotaBucketInfo[] | 'failed' | undefined> {
         try {
             const response = await this.request<ServerQuotaSummaryResponse>(QUOTA_SUMMARY_PATH, REQUEST_METADATA);
             const groups = response.data?.response?.groups;
             if (response.statusCode !== 200 || !Array.isArray(groups)) {
                 debugLog(`Quota summary unavailable (HTTP ${response.statusCode})`);
-                return undefined;
+                const temporary = response.statusCode === 429
+                    || (response.statusCode >= 500 && response.statusCode !== 501);
+                return temporary ? 'failed' : undefined;
             }
 
             const limits: QuotaBucketInfo[] = [];
@@ -183,7 +200,7 @@ export class QuotaService implements IQuotaService {
             return limits;
         } catch (e) {
             debugLog(`Quota summary request failed: ${e instanceof Error ? e.message : String(e)}`);
-            return undefined;
+            return 'failed';
         }
     }
 

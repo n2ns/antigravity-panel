@@ -57,28 +57,29 @@ export class AutomationService implements IAutomationService, vscode.Disposable 
     private static readonly CDP_DEBUGGER_HOSTS = new Set(['127.0.0.1', 'localhost']);
 
     // Destructive-looking commands that leave an action card for manual review.
-    // Patterns run on lower-cased, whitespace-collapsed card text.
+    // Patterns run on lower-cased, whitespace-collapsed card text. A flag may be followed by
+    // a quote or bracket when the command is wrapped, as in bash -c "git reset --hard".
     private static readonly DANGER_PATTERNS: readonly RegExp[] = [
         // rm with an -r/-f flag (any order, separated or long form) on a path under /, ~, $HOME or a drive root
-        /\brm(?=(?:\s+[^\s;&|]+){0,8}?\s+(?:-[a-z]*[rf][a-z]*|--recursive|--force)(?=[\s;&|]|$))(?:\s+[^\s;&|]+){0,8}?\s+["']?(?:\/|~|\$home|\$\{home\}|[a-z]:[\\/])/,
+        /\brm(?=(?:\s+[^\s;&|]+){0,8}?\s+(?:-[a-z]*[rf][a-z]*|--recursive|--force)(?=[\s;&|"'`)}\\]|$))(?:\s+[^\s;&|]+){0,8}?\s+["']?(?:\/|~|\$home|\$\{home\}|[a-z]:[\\/])/,
         /--no-preserve-root/,
         /\bmkfs(\.|\s)/,
         /\bdd\s+if=/,
         // find under /, ~ or $HOME with -delete
-        /\bfind\s+["']?(?:\/|~|\$home|\$\{home\})[^\s;&|"']*["']?(?=[\s;&|]|$)[^;&|]*?\s-delete(?=[\s;&|]|$)/,
+        /\bfind\s+["']?(?:\/|~|\$home|\$\{home\})[^\s;&|"']*["']?(?=[\s;&|"'`)}\\]|$)[^;&|]*?\s-delete(?=[\s;&|"'`)}\\]|$)/,
         // cd to /, ~ or $HOME, then a chained recursive/forced rm of * or .
-        /\bcd\s+["']?(?:\/|~\/?|\$home\/?|\$\{home\}\/?)["']?\s*(?:&&|;)\s*(?:sudo\s+)?rm(?=(?:\s+[^\s;&|]+){0,8}?\s+(?:-[a-z]*[rf][a-z]*|--recursive|--force)(?=[\s;&|]|$))(?:\s+[^\s;&|]+){0,8}?\s+["']?(?:\*|\.\/?\*?)["']?(?=[\s;&|]|$)/,
+        /\bcd\s+["']?(?:\/|~\/?|\$home\/?|\$\{home\}\/?)["']?\s*(?:&&|;)\s*(?:sudo\s+)?rm(?=(?:\s+[^\s;&|]+){0,8}?\s+(?:-[a-z]*[rf][a-z]*|--recursive|--force)(?=[\s;&|"'`)}\\]|$))(?:\s+[^\s;&|]+){0,8}?\s+["']?(?:\*|\.\/?\*?)["']?(?=[\s;&|"'`)}\\]|$)/,
         // git push --force, a combined short flag holding f (-f, -fu) or a +refspec, also after global options
-        /\bgit(?:\s+-c\s+[^\s;&|]+|\s+--?[a-z-]+(?:=[^\s;&|]+)?){0,4}\s+push\b[^;&|\n]*(--force(?!-with-lease)|\s-[a-z]*f[a-z]*(?=[\s;&|]|$)|\s\+[^\s;&|]+)/,
+        /\bgit(?:\s+-c\s+(?:(?:"[^"]*"|'[^']*'|\\.|[^\s;&|"'\\])+|[^\s;&|]+)|\s+--?[a-z-]+(?:=(?:(?:"[^"]*"|'[^']*'|\\.|[^\s;&|"'\\])+|[^\s;&|]+))?){0,4}\s+push\b[^;&|\n]*(--force(?!-with-lease)|\s-[a-z]*f[a-z]*(?=[\s;&|"'`)}\\]|$)|\s\+[^\s;&|]+)/,
         // git reset --hard / git clean -f, also after global options such as -C <dir>
-        /\bgit(?:\s+-c\s+[^\s;&|]+|\s+--?[a-z-]+(?:=[^\s;&|]+)?){0,4}\s+reset(?:\s+[^\s;&|]+){0,8}?\s+--hard(?=[\s;&|]|$)/,
-        /\bgit(?:\s+-c\s+[^\s;&|]+|\s+--?[a-z-]+(?:=[^\s;&|]+)?){0,4}\s+clean(?:\s+[^\s;&|]+){0,8}?\s+(?:-[a-z]*f[a-z]*|--force)(?=[\s;&|]|$)/,
+        /\bgit(?:\s+-c\s+(?:(?:"[^"]*"|'[^']*'|\\.|[^\s;&|"'\\])+|[^\s;&|]+)|\s+--?[a-z-]+(?:=(?:(?:"[^"]*"|'[^']*'|\\.|[^\s;&|"'\\])+|[^\s;&|]+))?){0,4}\s+reset(?:\s+[^\s;&|]+){0,8}?\s+--hard(?=[\s;&|"'`)}\\]|$)/,
+        /\bgit(?:\s+-c\s+(?:(?:"[^"]*"|'[^']*'|\\.|[^\s;&|"'\\])+|[^\s;&|]+)|\s+--?[a-z-]+(?:=(?:(?:"[^"]*"|'[^']*'|\\.|[^\s;&|"'\\])+|[^\s;&|]+))?){0,4}\s+clean(?:\s+[^\s;&|]+){0,8}?\s+(?:-[a-z]*f[a-z]*|--force)(?=[\s;&|"'`)}\\]|$)/,
         // PowerShell Remove-Item -Recurse (or an unambiguous prefix)
-        /\bremove-item(?:\s+[^\s;&|]+){0,8}?\s+-r(?:e|ec|ecu|ecur|ecurs|ecurse)?(?=[\s;&|:]|$)/,
+        /\bremove-item(?:\s+[^\s;&|]+){0,8}?\s+-r(?:e|ec|ecu|ecur|ecurs|ecurse)?(?=[\s;&|:"'`)}\\]|$)/,
         // PowerShell Remove-Item aliases (rm, ri, rd, ...) with -Recurse on a drive path
-        /\b(?:rm|ri|rd|rmdir|del|erase)(?=(?:\s+[^\s;&|]+){0,8}?\s+-r(?:e|ec|ecu|ecur|ecurs|ecurse)?(?=[\s;&|:]|$))(?:\s+[^\s;&|]+){0,8}?\s+["']?[a-z]:[\\/]/,
+        /\b(?:rm|ri|rd|rmdir|del|erase)(?=(?:\s+[^\s;&|]+){0,8}?\s+-r(?:e|ec|ecu|ecur|ecurs|ecurse)?(?=[\s;&|:"'`)}\\]|$))(?:\s+[^\s;&|]+){0,8}?\s+["']?[a-z]:[\\/]/,
         // cmd.exe recursive delete: del /s, erase /s, rmdir /s, rd /s
-        /\b(?:del|erase|rmdir|rd)(?:\s+[^\s;&|]+){0,8}?\s+(?:\/[a-z]+)*\/s(?=[\s/;&|]|$)/,
+        /\b(?:del|erase|rmdir|rd)(?:\s+[^\s;&|]+){0,8}?\s+(?:\/[a-z]+)*\/s(?=[\s/;&|"'`)}\\]|$)/,
         /\bdrop\s+(table|database)\b/,
         /\bformat\s+[a-z]:/,
         /:\(\)\s*\{\s*:\|:\s*&\s*\};\s*:/

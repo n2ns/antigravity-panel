@@ -35,7 +35,7 @@
 - 🔥 **Usage Rate**: Average consumption speed in percentage points per hour (pp/h) based on recent activity
 - ⏱️ **Runway**: Estimated time until quota exhaustion (~Xm, ~Xh, ~Xd, ~Xw, or ~Xw Yd)
 - After a quota reset, the rate covers only the time since the reset
-- Displays "Stable" when no consumption detected
+- Displays "Stable" when no consumption detected and `~0m` when the quota is used up
 
 ### Prompt Credits Display
 - Shows available/monthly prompt credits
@@ -164,7 +164,7 @@ Available in Antigravity IDE only; in other editors such as VS Code the toggle a
 - Off by default; additionally requires `tfa.system.autoAcceptTerminal`
 - Approved only by clicking the **Run** button of a terminal command prompt in the Agent panel through the CDP fallback, so the command text is always checked first
 - The danger check covers the whole prompt card; Run is not clicked when no command text is visible in the card
-- Commands that look destructive (e.g. `rm -rf` on `/` or `~`, `git push --force`, `git reset --hard`, `Remove-Item -Recurse`, `DROP TABLE`) are left for manual review
+- Commands that look destructive (e.g. `rm -rf` on `/` or `~`, `git push --force`, `git reset --hard`, `Remove-Item -Recurse`, `DROP TABLE`) are left for manual review, also when wrapped in quotes or brackets (`bash -c "git reset --hard"`)
 
 ### Runtime Status
 While Auto-Accept is on, the sidebar footer shows what the automation observes, below the switch (also when the footer is collapsed):
@@ -194,12 +194,13 @@ A workaround for when the built-in "Generate commit message" feature is unavaila
 2. Run **Generate Commit Message (Local & Claude)**
 3. The message is written into the Source Control input box
 
-In a multi-root workspace the repository is taken from the folder of the active editor; without an active editor in a workspace folder, the first folder is used.
+In a multi-root workspace the repository is taken from the folder of the active editor; without an active editor in a workspace folder, the first folder is used. When that repository is not open in Source Control, the message is copied to the clipboard.
 
 ### Choosing a Model
 - `tfa.commitMessageClaude.endpoint` selects the request format by its path: Ollama `/api/generate` or `/api/chat` (the default is a local Ollama), Anthropic `/v1/messages`, otherwise an OpenAI-compatible chat endpoint
 - `tfa.commitMessageClaude.model` names the model on that endpoint
 - Remote endpoints must use HTTPS and require an API key: run **Set Anthropic API Key** (for Claude, get one from the [Anthropic Console](https://console.anthropic.com/)). The key is kept in the IDE's secret storage, never in settings files; local loopback and RFC 1918 private-network endpoints allow HTTP, need no key, and never receive stored cloud API keys
+- Redirects are not followed: configure the final URL
 - `tfa.commitMessageClaude.maxDiffChars` limits how much of the staged diff is sent (default 80,000 characters)
 - `tfa.commitMessageClaude.format` picks Conventional Commits or a simple style
 

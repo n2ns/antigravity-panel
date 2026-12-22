@@ -230,6 +230,29 @@ suite('StatusBarManager Test Suite', () => {
         assert.ok(mockStatusBarItem.text.includes('🟡 Fls 10% 2h 30m'));
     });
 
+    test('should pick the color from the unrounded value and round only the text', () => {
+        mockGroupItem.percentage = 9.6; // criticalThreshold is 10
+        statusBarManager.update();
+        assert.ok(mockStatusBarItem.text.includes('🔴 Fls 10% 2h 30m'), mockStatusBarItem.text);
+
+        mockGroupItem.percentage = 29.7; // warningThreshold is 30
+        statusBarManager.update();
+        assert.ok(mockStatusBarItem.text.includes('🟡 Fls 30% 2h 30m'), mockStatusBarItem.text);
+    });
+
+    test('weekly mode should follow a lower 5-hour limit in its color', () => {
+        const config = mockConfigManager.getConfig();
+        mockConfigManager.getConfig = () => ({ ...config, "status.quotaWindow": "weekly" });
+        mockGroupItem.percentage = 5;
+        mockGroupItem.weekly = { percentage: 80, resetTime: '3d 8h' };
+        try {
+            statusBarManager.update();
+            assert.ok(mockStatusBarItem.text.includes('🔴 Fls 80% 3d 8h'), mockStatusBarItem.text);
+        } finally {
+            delete mockGroupItem.weekly;
+        }
+    });
+
     test('should show credits when tokenUsage userCredits are available', () => {
         mockConfigManager.getConfig = () => ({
             "status.showQuota": true,
