@@ -1,6 +1,6 @@
 # Change Log
 
-## [Unreleased]
+## [2.9.2] - 2026-12-23
 
 ### Fixed
 
