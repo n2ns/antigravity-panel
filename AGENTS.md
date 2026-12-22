@@ -19,7 +19,7 @@ The directory layout and the layer-by-layer description are in [docs/ARCHITECTUR
 
 ## Quality checks
 
-All of these must pass before work is considered done. CI runs the same set on Linux, Windows and macOS.
+All of these must pass before work is considered done. CI runs the same set on Linux and Windows.
 
 ```bash
 npm run lint          # ESLint on src/
