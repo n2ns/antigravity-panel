@@ -53,18 +53,14 @@ jobs:
     needs: build
     # A failure here must not block the other publishing jobs
     continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '24'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
 
       # Reuse the tested artifact from the build job so all three channels publish the same bytes
       - name: Download VSIX artifact
@@ -73,9 +69,7 @@ jobs:
           name: vsix-package
 
       - name: Publish to Marketplace
-        run: npx @vscode/vsce publish --packagePath *.vsix
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath *.vsix
 
   # Publish to Open VSX Registry
   publish-openvsx:
