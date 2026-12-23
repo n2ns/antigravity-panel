@@ -7,7 +7,7 @@ Guidance for AI coding agents, and for humans, working in this repository. Every
 - The current development workspace is running inside the real Antigravity IDE. Use its local Language Server for relevant runtime validation; do not assume this is plain VS Code or an environment without a live server.
 - For connection or response-parsing changes, run `npm run debug:server` and `npm run test:server` against the local Language Server, following [docs/DEBUGGING.md](docs/DEBUGGING.md).
 - If server detection or connection fails, investigate and report the observed blocker. Report actual live-server passes separately from skipped or unrun checks; being inside the IDE alone does not prove a working connection.
-- To check a change in the F5 Extension Development Host (sidebar DOM and screenshots, extension host logpoints, Auto-Accept dry runs), use the `devhost-debug` skill: [.claude/skills/devhost-debug/SKILL.md](.claude/skills/devhost-debug/SKILL.md). Its script also runs without Claude Code.
+- To check a change in the F5 Extension Development Host (sidebar DOM and screenshots, extension host logpoints), use the `devhost-debug` skill: [.claude/skills/devhost-debug/SKILL.md](.claude/skills/devhost-debug/SKILL.md). Its script also runs without Claude Code.
 
 ## What this project is
 
@@ -56,7 +56,7 @@ Other commands: `npm run watch` (development build with sourcemaps), `npm run pa
 ### Configuration
 
 - All settings use the `tfa.` prefix and are declared in `package.json`. The defaults and constraints declared there are the source of truth; `ConfigManager` reads must match them.
-- `tfa.system.autoAccept` and `tfa.system.autoAcceptTerminal` are application-scoped. Keep them that way.
+- `tfa.system.autoAccept` is application-scoped. Keep it that way.
 
 ### Versioning and release
 
@@ -92,7 +92,7 @@ Other commands: `npm run watch` (development build with sourcemaps), `npm run pa
 ## Known pitfalls
 
 - Extension Host debugging (F5) and `npm run test:server` need Antigravity IDE with its local Language Server, not plain VS Code. Without a server the live tests skip, so a green `test:server` does not prove the connection path.
-- The CDP fallback of Auto-Accept needs the IDE started with `--remote-debugging-port=9222`; terminal command approval works only through CDP.
+- Auto-Accept only calls IDE accept commands, and none of them may be able to approve a terminal command. Clicking in the Agent panel over a debugging port was removed because IDE updates kept breaking it.
 - `npm test` compiles into `out/`; concurrent test runs in one checkout overwrite each other. When several agents run unit tests at the same time, each compiles into its own directory directly under the project root and removes it afterwards:
 
   ```bash

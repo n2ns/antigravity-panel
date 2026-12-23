@@ -337,12 +337,10 @@ export interface TfaConfig {
   "system.apiPath": string;
   /** Whether to enable debug mode */
   "system.debugMode": boolean;
-  /** Whether to auto-accept AI steps */
+  /** Whether to auto-accept the agent's edits to the active file */
   "system.autoAccept": boolean;
   /** Auto-accept check interval (milliseconds) */
   "system.autoAcceptInterval": number;
-  /** Whether auto-accept may also accept terminal commands */
-  "system.autoAcceptTerminal": boolean;
   /** Whether to show a notification when a quota reset is detected */
   "system.notifyOnQuotaReset": boolean;
   /** Whether to warn about abnormal quota drain (offline or idle consumption) */

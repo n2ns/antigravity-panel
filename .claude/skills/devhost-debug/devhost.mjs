@@ -6,7 +6,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 const REPO = path.resolve(import.meta.dirname, '../../..');
@@ -244,40 +243,6 @@ const commands = {
             await session.call('Debugger.disable').catch(() => { });
             session.close();
         }
-    },
-
-    /**
-     * Auto-Accept scan of the dev host page built from src, with the click and
-     * the DOM marker removed: reports what a pass would do.
-     */
-    async dryrun(args) {
-        const requireFromRepo = createRequire(path.join(REPO, 'package.json'));
-        const esbuild = requireFromRepo('esbuild');
-        // Under the repo root so the bundle resolves `ws`; .out-* is ignored by git and the VSIX
-        const bundle = path.join(REPO, `.out-devhost-${process.pid}.cjs`);
-        await esbuild.build({
-            entryPoints: [path.join(REPO, 'src/model/services/automation.service.ts')],
-            bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent',
-            alias: { vscode: path.join(REPO, 'src/test/mocks/vscode.ts') },
-            external: ['ws']
-        });
-        let script;
-        try {
-            const { AutomationService } = createRequire(path.join(REPO, 'package.json'))(bundle);
-            const service = new AutomationService();
-            service.setAcceptTerminalCommands(args.includes('--terminal'));
-            script = service.getClickerScript()
-                .replace('clickElement(el, !isExpander);', '/* dry run */')
-                .replace('el.dataset.aaTs = String(now);', '/* dry run */');
-            service.dispose();
-        } finally {
-            fs.rmSync(bundle, { force: true });
-        }
-        if (/clickElement\(el\b/.test(script) || script.includes('el.dataset.aaTs = ')) {
-            throw new Error('Could not strip the click from the scan; refusing to run it');
-        }
-        const { page } = await findDevSidebar();
-        print(await withSession(page.webSocketDebuggerUrl, s => evaluate(s, script)));
     }
 };
 
@@ -299,7 +264,7 @@ function print(value) {
 
 const [name, ...rest] = process.argv.slice(2);
 if (!commands[name]) {
-    console.log('usage: devhost.mjs <status|log|shot|webview|page|host|logpoint|dryrun> [args]');
+    console.log('usage: devhost.mjs <status|log|shot|webview|page|host|logpoint> [args]');
     process.exit(name ? 1 : 0);
 }
 commands[name](rest).catch(error => {

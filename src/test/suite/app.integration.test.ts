@@ -12,8 +12,7 @@ const mockAutomationService: IAutomationService = {
     start: () => { },
     stop: () => { },
     updateInterval: () => { },
-    setAcceptTerminalCommands: () => { },
-    getStatus: () => ({ running: false, commandCount: null, cdp: 'unknown', lastAction: null }),
+    getStatus: () => ({ running: false, commandCount: null }),
     onStatusChange: () => { }
 };
 

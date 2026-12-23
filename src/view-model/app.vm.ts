@@ -101,7 +101,6 @@ export class AppViewModel implements vscode.Disposable {
         const initialInterval = this.configManager.get('system.autoAcceptInterval', 800);
 
         this.automationService.updateInterval(initialInterval);
-        this.automationService.setAcceptTerminalCommands(this.configManager.get('system.autoAcceptTerminal', false));
 
         if (initialAutoAccept) {
             this.automationService.start();
@@ -182,7 +181,7 @@ export class AppViewModel implements vscode.Disposable {
             context: null,
             automation: {
                 enabled: false,
-                status: { running: false, commandCount: null, cdp: 'unknown', lastAction: null }
+                status: { running: false, commandCount: null }
             },
             connectionStatus: 'detecting'
         };
@@ -553,7 +552,7 @@ export class AppViewModel implements vscode.Disposable {
     }
 
     private async switchAutoAccept(): Promise<void> {
-        // Auto-Accept acts on Antigravity commands and its Agent panel only
+        // Auto-Accept acts on Antigravity commands only
         if (this.backend === 'cli') return;
         const newValue = !this._state.automation.enabled;
 
@@ -603,7 +602,7 @@ export class AppViewModel implements vscode.Disposable {
 
     /**
      * Handle configuration changes immediately without waiting for network.
-     * Automation settings (auto-accept, interval, terminal commands) are applied
+     * Automation settings (auto-accept, interval) are applied
      * synchronously before any await, so they take effect at once and are not
      * skipped when the quota or cache refresh below rejects.
      */
@@ -613,7 +612,6 @@ export class AppViewModel implements vscode.Disposable {
         const interval = this.configManager.get('system.autoAcceptInterval', 800);
 
         this.automationService.updateInterval(interval);
-        this.automationService.setAcceptTerminalCommands(this.configManager.get('system.autoAcceptTerminal', false));
 
         // Only a change of the setting itself counts: after a failed write the switch differs from it
         const settingChanged = autoAccept !== this._autoAcceptSetting;

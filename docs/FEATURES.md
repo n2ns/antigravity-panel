@@ -149,39 +149,17 @@ Available in Antigravity IDE only; in other editors such as VS Code the toggle a
 > [!WARNING]
 > Auto-Accept is a trust-the-agent feature. Keep it off for untrusted or prompt-injection-prone tasks.
 
-### Agent Action Acceptance
+### File Edits
 - Toggle via the **Auto-Accept** switch in the sidebar footer, the **Toggle Agent Auto-Accept** command, or `tfa.system.autoAccept`; the switch always shows the extension's current state
-- Accepts AI agent steps and file edits: through the IDE's own accept commands first, and, for buttons the IDE does not expose to extensions, through the CDP fallback that clicks them in the Agent panel
-- Works with the accept commands of the installed IDE version, so it keeps working across IDE upgrades
-- The CDP fallback requires starting the IDE with `--remote-debugging-port=9222` and only touches the IDE's own windows
-- A button that was just clicked is not clicked again for a few seconds
-- Persistent grants (e.g. "Always allow", "Allow this conversation") are never clicked
-- Action cards that look destructive are left for manual review
+- Accepts the Agent's pending edits to the file in the active editor, through the IDE's own accept command. Edits to other files stay pending until you open them, or use **Accept all** in the Agent panel
 - Polling interval configurable via `tfa.system.autoAcceptInterval` (default 800ms)
-- `tfa.system.autoAccept` and `tfa.system.autoAcceptTerminal` are application-scoped (user settings, not per workspace)
+- `tfa.system.autoAccept` is application-scoped (user setting, not per workspace)
 
-### Terminal Commands
-- Off by default; additionally requires `tfa.system.autoAcceptTerminal`
-- Approved only by clicking the **Run** button of a terminal command prompt in the Agent panel through the CDP fallback, so the command text is always checked first
-- The danger check covers the whole prompt card; Run is not clicked when no command text is visible in the card
-- Commands that look destructive (e.g. `rm -rf` on `/` or `~`, `git push --force`, `git reset --hard`, `Remove-Item -Recurse`, `DROP TABLE`) are left for manual review, also when wrapped in quotes or brackets (`bash -c "git reset --hard"`)
+### Terminal Commands and Permission Prompts
+Auto-Accept never approves terminal commands or permission prompts. To be asked less often, use the IDE's own settings: open the Agent panel menu, then **Settings > Permissions**, and choose a permission preset or add allow and deny rules under **Tool permissions**. See Google's [permissions](https://antigravity.google/docs/permissions/) and [terminal sandbox](https://antigravity.google/docs/sandbox/) documentation.
 
 ### Runtime Status
-While Auto-Accept is on, the sidebar footer shows what the automation observes, below the switch (also when the footer is collapsed):
-- **CDP**: connected, connected but the Agent panel was not found (for example after an IDE update changes the panel), port open without an Agent panel target, or not available. When the debugging port does not answer, a **Setup** button opens the instructions below
-- **IDE accept commands**: how many registered accept commands were found, or that none are registered
-- **Last action**: the last button accepted through CDP, or the last one left for manual review with the reason: destructive command, no command text visible, or terminal approval is off (`tfa.system.autoAcceptTerminal`)
-
-Only observed state is shown: a line appears after its first check, and accepts made through the IDE's accept commands are not listed because the panel cannot see their effect. An action still on screen is reported once, not repeatedly.
-
-### Enabling the CDP Fallback
-Terminal command approval always needs the CDP fallback; steps and file edits need it only when the IDE command API is unavailable.
-
-1. Save your work and quit Antigravity completely. If an instance is still running, a new launch reuses it and the flag has no effect.
-2. Start Antigravity with the remote debugging port, adjusting the path to your installation:
-   - Windows: `"C:\path\to\Antigravity\Antigravity.exe" --remote-debugging-port=9222`
-   - macOS: `/Applications/Antigravity.app/Contents/MacOS/Electron --remote-debugging-port=9222`
-   - Linux: run the Antigravity executable from your installation with `--remote-debugging-port=9222`
+While Auto-Accept is on, the sidebar footer shows below the switch how many of the IDE's accept commands were found, or that none are registered (Auto-Accept then has no effect). Accepted edits are not listed, because the panel cannot see the effect of the command.
 
 ---
 
@@ -290,8 +268,7 @@ The **Restart**, **Reset**, and **Reload** buttons in the sidebar footer (Restar
 | `tfa.system.serverHost` | `127.0.0.1` | ⚠️ Advanced: Language Server hostname for quota metrics; in WSL, a server that answers only on the Windows host IP is reached there automatically (application scope) |
 | `tfa.system.apiPath` | `/exa.language_server_pb.LanguageServerService/GetUserStatus` | ⚠️ Advanced: API path for quota metrics (application scope) |
 | `tfa.system.debugMode` | `false` | Enable debug logging |
-| `tfa.system.autoAccept` | `false` | Enable hands-free acceptance of Agent steps and file edits (application scope) |
-| `tfa.system.autoAcceptTerminal` | `false` | Also approve terminal commands, only via CDP Run clicks (application scope) |
+| `tfa.system.autoAccept` | `false` | Automatically accept the Agent's edits to the file in the active editor (application scope) |
 | `tfa.system.autoAcceptInterval` | `800` | Auto-Accept polling interval in milliseconds (200-5000) |
 | `tfa.system.notifyOnQuotaReset` | `true` | Notify when a quota reset is detected |
 | `tfa.system.notifyOnAbnormalDrain` | `true` | Warn when quota drains while the IDE is closed or the window is unfocused with no editor activity |

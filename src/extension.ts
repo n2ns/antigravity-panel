@@ -201,7 +201,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await appViewModel.toggleAutoAccept();
       const state = appViewModel.getState();
       if (state.automation.enabled) {
-        vscode.window.showInformationMessage(vscode.l10n.t("Auto-Accept: ON - Agent steps will be accepted automatically."));
+        vscode.window.showInformationMessage(vscode.l10n.t("Auto-Accept: ON - Agent edits to the file in the active editor will be accepted automatically."));
       } else {
         vscode.window.showInformationMessage(vscode.l10n.t("Auto-Accept: OFF - Manual approval required."));
       }

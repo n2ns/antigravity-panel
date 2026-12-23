@@ -52,10 +52,10 @@ Browse, preview, and delete the IDE's conversation (**Brain**) and **Code Tracke
 
 ### 🤖 Auto-Accept (Hands-free Mode)
 
-Let the agent work through long tasks without clicking "Accept" on every step and file edit. Off by default; turn it on with the **Auto-Accept** switch in the sidebar footer. Approving terminal commands is a separate opt-in and needs the IDE started with `--remote-debugging-port=9222`.
+Accept the agent's file edits without clicking "Accept": while it is on, edits to the file in the active editor are accepted automatically. Off by default; turn it on with the **Auto-Accept** switch in the sidebar footer. Terminal commands are not approved; the IDE has its own [permission settings](https://antigravity.google/docs/permissions/) for them.
 
 > [!WARNING]
-> Only use Auto-Accept for tasks you trust. [How it works, setup, and what it never clicks →](docs/FEATURES.md#-auto-accept-hands-free-mode)
+> Only use Auto-Accept for tasks you trust. [How it works and what it never approves →](docs/FEATURES.md#-auto-accept-hands-free-mode)
 
 ### ✍️ Commit Message Generator
 

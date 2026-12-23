@@ -469,13 +469,6 @@
             "order": 31,
             "description": "%config.system.autoAcceptInterval.description%"
           },
-          "tfa.system.autoAcceptTerminal": {
-            "type": "boolean",
-            "default": false,
-            "scope": "application",
-            "order": 32,
-            "description": "%config.system.autoAcceptTerminal.description%"
-          },
           "tfa.system.notifyOnQuotaReset": {
             "type": "boolean",
             "default": true,
@@ -556,7 +549,6 @@
     "@types/node": "^26.6.5",
     "@types/sinon": "^22.0.0",
     "@types/vscode": "1.104.0",
-    "@types/ws": "^8.18.2",
     "@vscode/vsce": "^4.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.12.0",
@@ -571,8 +563,7 @@
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.45",
-    "lit": "^3.3.3",
-    "ws": "^8.22.0"
+    "lit": "^3.3.3"
   },
   "lint-staged": {
     "src/**/*.ts": [

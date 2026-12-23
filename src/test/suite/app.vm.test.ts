@@ -12,8 +12,7 @@ const defaultMockAutomationService: IAutomationService = {
     start: () => { },
     stop: () => { },
     updateInterval: () => { },
-    setAcceptTerminalCommands: () => { },
-    getStatus: () => ({ running: false, commandCount: null, cdp: 'unknown', lastAction: null }),
+    getStatus: () => ({ running: false, commandCount: null }),
     onStatusChange: () => { }
 };
 
@@ -148,57 +147,38 @@ suite('AppViewModel Test Suite', () => {
         assert.strictEqual(vm.getSidebarData().autoAcceptEnabled, false);
     });
 
-    test('auto-accept terminal setting should reach the automation service at startup and on change', async () => {
+    test('turning auto-accept off is applied before any await in onConfigurationChanged', () => {
         vm.dispose();
-        const terminalCalls: boolean[] = [];
+        const calls: string[] = [];
         const automation: IAutomationService = {
             ...defaultMockAutomationService,
-            setAcceptTerminalCommands: (enabled: boolean) => { terminalCalls.push(enabled); }
+            start: () => { calls.push('start'); },
+            stop: () => { calls.push('stop'); }
         };
-        configReader.set('system.autoAcceptTerminal', true);
-        vm = new AppViewModel(mockQuota, mockCache, mockStorage, configManager, strategyManager, automation, defaultMockContextService);
-        assert.deepStrictEqual(terminalCalls, [true]);
-
-        configReader.set('system.autoAcceptTerminal', false);
-        await vm.onConfigurationChanged();
-        assert.deepStrictEqual(terminalCalls, [true, false]);
-    });
-
-    test('terminal accept setting is applied before any await in onConfigurationChanged', () => {
-        vm.dispose();
-        const terminalCalls: boolean[] = [];
-        const automation: IAutomationService = {
-            ...defaultMockAutomationService,
-            setAcceptTerminalCommands: (enabled: boolean) => { terminalCalls.push(enabled); }
-        };
-        // A cache scan that never finishes must not delay the terminal switch
+        // A cache scan that never finishes must not delay the switch
         mockCache.getCacheInfo = () => new Promise(() => { });
-        configReader.set('system.autoAcceptTerminal', true);
+        configReader.set('system.autoAccept', true);
         vm = new AppViewModel(mockQuota, mockCache, mockStorage, configManager, strategyManager, automation, defaultMockContextService);
 
-        configReader.set('system.autoAcceptTerminal', false);
+        configReader.set('system.autoAccept', false);
         void vm.onConfigurationChanged();
-        assert.deepStrictEqual(terminalCalls, [true, false], 'setAcceptTerminalCommands(false) must run synchronously');
+        assert.deepStrictEqual(calls, ['start', 'stop'], 'stop() must run synchronously');
     });
 
     test('automation settings still apply when a refresh rejects', async () => {
         vm.dispose();
         const intervalCalls: number[] = [];
-        const terminalCalls: boolean[] = [];
         const automation: IAutomationService = {
             ...defaultMockAutomationService,
-            updateInterval: (ms: number) => { intervalCalls.push(ms); },
-            setAcceptTerminalCommands: (enabled: boolean) => { terminalCalls.push(enabled); }
+            updateInterval: (ms: number) => { intervalCalls.push(ms); }
         };
         mockCache.getCacheInfo = async () => { throw new Error('scan failed'); };
         vm = new AppViewModel(mockQuota, mockCache, mockStorage, configManager, strategyManager, automation, defaultMockContextService);
 
         configReader.set('system.autoAcceptInterval', 1200);
-        configReader.set('system.autoAcceptTerminal', true);
         await vm.onConfigurationChanged().catch(() => { });
 
         assert.deepStrictEqual(intervalCalls, [800, 1200]);
-        assert.deepStrictEqual(terminalCalls, [false, true]);
     });
 
     test('toggleAutoAccept should persist the toggle without the config listener flipping it back', async () => {
@@ -237,12 +217,7 @@ suite('AppViewModel Test Suite', () => {
         let fired = 0;
         vm.onStateChange(() => fired++);
 
-        const status: AutomationStatus = {
-            running: true,
-            commandCount: 1,
-            cdp: 'unavailable',
-            lastAction: { outcome: 'skipped', label: 'run', reason: 'terminalDisabled', at: 1 }
-        };
+        const status: AutomationStatus = { running: true, commandCount: 1 };
         notify(status);
 
         assert.strictEqual(fired, 1);
@@ -250,7 +225,7 @@ suite('AppViewModel Test Suite', () => {
         assert.deepStrictEqual(vm.getSidebarData().autoAcceptStatus, status);
 
         vm.dispose();
-        notify({ ...status, cdp: 'connected' });
+        notify({ ...status, commandCount: 0 });
         assert.strictEqual(fired, 1, 'A disposed view model must ignore status changes');
     });
 

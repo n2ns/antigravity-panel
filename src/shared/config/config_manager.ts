@@ -121,7 +121,6 @@ export class ConfigManager {
         MIN_AUTO_ACCEPT_INTERVAL,
         5000
       ),
-      "system.autoAcceptTerminal": this.reader.get<boolean>("system.autoAcceptTerminal", false),
       "system.notifyOnQuotaReset": this.reader.get<boolean>("system.notifyOnQuotaReset", true),
       "system.notifyOnAbnormalDrain": this.reader.get<boolean>("system.notifyOnAbnormalDrain", true),
     };

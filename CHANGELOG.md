@@ -1,5 +1,16 @@
 # Change Log
 
+## [Unreleased]
+
+### Changed
+
+- **Auto-Accept Accepts File Edits Only**: It accepts the agent's edits to the file in the active editor through the IDE's own accept command. The footer shows only whether that command is available.
+
+### Removed
+
+- **Terminal Command Approval**: Auto-Accept no longer approves terminal commands, and `tfa.system.autoAcceptTerminal` is gone (a value left in `settings.json` has no effect). Current Antigravity IDE versions run commands in a sandbox where available and have their own permission presets and allow rules: see [Terminal Commands and Permission Prompts](docs/FEATURES.md#terminal-commands-and-permission-prompts).
+- **CDP Fallback**: The panel no longer clicks buttons in the Agent panel over the remote debugging port, which found nothing in Antigravity IDE 2.10. Starting the IDE with `--remote-debugging-port=9222` is no longer needed for Auto-Accept; if you added the flag only for this, remove it.
+
 ## [2.9.3] - 2026-12-23
 
 ### Changed

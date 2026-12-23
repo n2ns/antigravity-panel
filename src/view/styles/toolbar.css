@@ -234,18 +234,3 @@
 .aa-status-line.warn .codicon {
     color: var(--vscode-editorWarning-foreground, #cca700);
 }
-
-.aa-setup-btn {
-    flex-shrink: 0;
-    padding: 1px 8px;
-    border: none;
-    border-radius: 3px;
-    background: var(--vscode-button-secondaryBackground);
-    color: var(--vscode-button-secondaryForeground);
-    font-size: inherit;
-    cursor: pointer;
-}
-
-.aa-setup-btn:hover {
-    background: var(--vscode-button-secondaryHoverBackground);
-}

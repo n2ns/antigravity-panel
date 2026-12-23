@@ -126,42 +126,24 @@ suite('Webview Footer Test Suite', () => {
             assert.strictEqual(input.checked, false);
 
             // Runtime status: only observed state is shown, and only while running.
-            const opened: string[] = [];
             const renderStatus = (enabled: boolean, status: Record<string, unknown>) => collectTemplates(
                 SidebarFooter.prototype._renderAutoAcceptStatus.call({
                     autoAcceptEnabled: enabled,
                     autoAcceptStatus: status,
-                    _t: {},
-                    _openUrl: (url: string) => opened.push(url)
+                    _t: {}
                 })
             );
             const textOf = (templates: LitTemplate[]) => templates
                 .flatMap(item => item.values.filter((value): value is string => typeof value === 'string'))
                 .join('\n');
-            const status = {
-                running: true,
-                commandCount: 1,
-                cdp: 'unavailable',
-                lastAction: { outcome: 'skipped', label: 'run', reason: 'terminalDisabled', at: 0 }
-            };
+            const status = { running: true, commandCount: 1 };
             assert.strictEqual(renderStatus(false, status).length, 0, 'No status while Auto-Accept is off');
 
-            const templates = renderStatus(true, status);
-            const text = textOf(templates);
-            assert.match(text, /CDP: not available/);
-            assert.match(text, /IDE accept commands: 1 available/);
-            assert.match(text, /Left for manual review: "run" at .+ \(terminal approval is off\)/);
-            const setup = templates.find(item => item.strings.some(part => part.includes('aa-setup-btn')));
-            assert.ok(setup, 'Unavailable CDP should offer the setup instructions');
-            (setup.values[setup.strings.findIndex(part => /@click=$/.test(part))] as () => void)();
-            assert.deepStrictEqual(opened, ['https://github.com/n2ns/antigravity-panel/blob/main/docs/FEATURES.md#enabling-the-cdp-fallback']);
+            assert.match(textOf(renderStatus(true, status)), /IDE accept commands: 1 available/);
+            assert.match(textOf(renderStatus(true, { ...status, commandCount: 0 })), /IDE accept commands: none registered/);
 
-            const unknown = renderStatus(true, { running: true, commandCount: null, cdp: 'unknown', lastAction: null });
+            const unknown = renderStatus(true, { running: true, commandCount: null });
             assert.strictEqual(unknown.length, 0, 'Empty status must return nothing so no blank container margin renders');
-            const connected = renderStatus(true, { ...status, cdp: 'connected' });
-            assert.match(textOf(connected), /CDP: connected/);
-            assert.ok(!connected.some(item => item.strings.some(part => part.includes('aa-setup-btn'))));
-            assert.match(textOf(renderStatus(true, { ...status, cdp: 'noPanel' })), /CDP: connected, but the Agent panel was not found/);
 
             // Restart and Reset run antigravity.* commands, which exist only inside Antigravity.
             const footerMarkup = (backend: 'ide' | 'cli', collapsed = false) => collectTemplates(SidebarFooter.prototype.render.call({
@@ -190,7 +172,7 @@ suite('Webview Footer Test Suite', () => {
             assert.strictEqual(buttonRows(ideFooter), 2, 'Antigravity keeps the tool row and the recovery row');
             assert.strictEqual(buttonRows(cliFooter), 1, 'Other editors put Rules, MCP and Reload in one row');
 
-            // Auto-Accept works only through Antigravity commands and its Agent panel. Its row is also the
+            // Auto-Accept works only through Antigravity commands. Its row is also the
             // collapse header, so without it the footer must stay expanded even if it was saved collapsed.
             assert.ok(ideFooter.includes('type="checkbox"'), 'Antigravity shows the Auto-Accept toggle');
             assert.ok(!cliFooter.includes('type="checkbox"') && !cliFooter.includes('auto-accept-row'), 'Other editors hide the Auto-Accept row');

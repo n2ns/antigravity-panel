@@ -11,7 +11,6 @@ import type { AutoAcceptStatus, VsCodeApi, WindowWithVsCode } from '../types.js'
 const GITHUB_ISSUES_URL = 'https://github.com/n2ns/antigravity-panel/issues';
 const GITHUB_HOME_URL = 'https://github.com/n2ns/antigravity-panel';
 const GITHUB_DOCS_URL = 'https://github.com/n2ns/antigravity-panel/blob/main/docs/FEATURES.md';
-const CDP_SETUP_URL = 'https://github.com/n2ns/antigravity-panel/blob/main/docs/FEATURES.md#enabling-the-cdp-fallback';
 
 @customElement('sidebar-footer')
 export class SidebarFooter extends LitElement {
@@ -73,76 +72,27 @@ export class SidebarFooter extends LitElement {
     this._vscode?.postMessage({ type: 'openUrl', path: url });
   }
 
-  /** Observed Auto-Accept state; lines whose state is not yet known are omitted */
+  /** Observed Auto-Accept state, shown only once it is known */
   private _renderAutoAcceptStatus() {
     const status = this.autoAcceptStatus;
-    if (!this.autoAcceptEnabled || !status?.running) return nothing;
+    if (!this.autoAcceptEnabled || !status?.running || status.commandCount === null) return nothing;
     const t = this._t;
 
-    const cdpLine = {
-      unknown: null,
-      connected: { icon: 'pass', text: t.cdpConnected || 'CDP: connected' },
-      noTarget: { icon: 'warning', text: t.cdpNoTarget || 'CDP: port open, no Agent panel target' },
-      noPanel: { icon: 'warning', text: t.cdpNoPanel || 'CDP: connected, but the Agent panel was not found' },
-      unavailable: { icon: 'warning', text: t.cdpUnavailable || 'CDP: not available (required for terminal commands)' }
-    }[status.cdp];
-
-    const commandText = status.commandCount === null ? null
-      : status.commandCount === 0 ? (t.acceptCommandsNone || 'IDE accept commands: none registered')
+    const commandText = status.commandCount === 0 ? (t.acceptCommandsNone || 'IDE accept commands: none registered')
       : (t.acceptCommandsAvailable || 'IDE accept commands: {0} available').replace('{0}', String(status.commandCount));
-
-    let actionText: string | null = null;
-    const action = status.lastAction;
-    if (action) {
-      const time = new Date(action.at).toLocaleTimeString();
-      if (action.outcome === 'accepted') {
-        actionText = (t.lastAccepted || 'Last accepted: "{0}" at {1}')
-          .replace('{0}', action.label).replace('{1}', time);
-      } else {
-        const reason = {
-          dangerous: t.skipReasonDangerous || 'destructive command',
-          noCommandText: t.skipReasonNoCommandText || 'no command text visible',
-          terminalDisabled: t.skipReasonTerminalDisabled || 'terminal approval is off'
-        }[action.reason ?? 'dangerous'];
-        actionText = (t.lastSkipped || 'Left for manual review: "{0}" at {1} ({2})')
-          .replace('{0}', action.label).replace('{1}', time).replace('{2}', reason);
-      }
-    }
-
-    if (!cdpLine && !commandText && !actionText) return nothing;
 
     return html`
       <div class="action-row auto-accept-status">
-        ${cdpLine ? html`
-          <div class="aa-status-line ${status.cdp === 'connected' ? 'ok' : 'warn'}">
-            <i class="codicon codicon-${cdpLine.icon}"></i>
-            <span>${cdpLine.text}</span>
-            ${status.cdp === 'unavailable' ? html`
-              <button class="aa-setup-btn" @click=${() => this._openUrl(CDP_SETUP_URL)}
-                      data-tooltip="${t.cdpSetupTooltip || 'Open instructions for starting the IDE with --remote-debugging-port=9222'}">
-                ${t.cdpSetup || 'Setup'}
-              </button>
-            ` : nothing}
-          </div>
-        ` : nothing}
-        ${commandText ? html`
-          <div class="aa-status-line ${status.commandCount ? 'ok' : 'warn'}">
-            <i class="codicon codicon-${status.commandCount ? 'pass' : 'warning'}"></i>
-            <span>${commandText}</span>
-          </div>
-        ` : nothing}
-        ${actionText ? html`
-          <div class="aa-status-line">
-            <i class="codicon codicon-${action?.outcome === 'accepted' ? 'check' : 'circle-slash'}"></i>
-            <span>${actionText}</span>
-          </div>
-        ` : nothing}
+        <div class="aa-status-line ${status.commandCount ? 'ok' : 'warn'}">
+          <i class="codicon codicon-${status.commandCount ? 'pass' : 'warning'}"></i>
+          <span>${commandText}</span>
+        </div>
       </div>
     `;
   }
 
   protected render() {
-    // Outside Antigravity, Auto-Accept has nothing to act on (Antigravity commands and Agent panel), and
+    // Outside Antigravity, Auto-Accept has nothing to act on (its accept commands exist only in Antigravity), and
     // browserAllowlist.txt is read by the Antigravity IDE browser, not by the agy CLI.
     // The Auto-Accept row is the collapse header, so without it the footer stays expanded.
     const cli = this.backend === 'cli';
@@ -162,7 +112,7 @@ export class SidebarFooter extends LitElement {
         <!-- Auto-Accept Toggle Row (Sticky Header for collapse) -->
         <div class="action-row auto-accept-row clickable" 
              @click=${this._toggleCollapse}
-             data-tooltip="${this._t.autoAcceptTooltip || 'Hands-free Mode: Automatically accept agent suggested edits (terminal commands only with tfa.system.autoAcceptTerminal)'}">
+             data-tooltip="${this._t.autoAcceptTooltip || 'Hands-free Mode: Automatically accept the agent\'s edits to the file in the active editor'}">
           <span class="action-label">
             <i class="codicon codicon-rocket"></i>
             ${this._t.autoAcceptLabel || 'Auto-Accept'}
