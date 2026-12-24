@@ -14,7 +14,6 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/n2ns/antigravity-panel/ci.yml?branch=main&style=flat&label=CI)](https://github.com/n2ns/antigravity-panel/actions/workflows/ci.yml)
 [![Last Commit](https://img.shields.io/github/last-commit/n2ns/antigravity-panel?style=flat&cacheSeconds=10800)](https://github.com/n2ns/antigravity-panel/commits/main)
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/n2ns?label=Sponsor&logo=githubsponsors&color=ea4aaa&style=flat)](https://github.com/sponsors/n2ns)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-bugstan-FF5E5B?logo=kofi&logoColor=white&style=flat)](https://ko-fi.com/bugstan)
 
 > 🚀 **Featured in Google AI Blog:** [Where we're going, we don't need chatbots: introducing the Antigravity IDE](https://dev.to/googleai/where-were-going-we-dont-need-chatbots-introducing-the-antigravity-ide-2c3k)
 
@@ -182,12 +181,6 @@ Licensed under the [Apache License, Version 2.0](LICENSE).
     <img src="https://api.star-history.com/svg?repos=n2ns/antigravity-panel&type=Date" alt="Star History Chart">
   </picture>
 </a>
-
-## ❤️ Support
-
-If Antigravity Panel has saved you time, consider supporting continued development:
-
-<a href="https://ko-fi.com/bugstan"><img src="https://storage.ko-fi.com/cdn/kofi2.png?v=3" width="160" alt="Ko-fi"></a>
 
 ---
 
