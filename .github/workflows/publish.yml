@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - 'v*'  # Trigger: pushing a v* tag (e.g. v0.2.1)
-  workflow_dispatch:  # Allow manual runs
 
 jobs:
   # Build and test
@@ -14,6 +13,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Check that the tag matches the package.json version
+        run: |
+          version="v$(jq -r .version package.json)"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($version)"
+            exit 1
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -36,8 +43,9 @@ jobs:
       - name: Run server integration tests
         run: npm run test:server
 
+      # File times come from the tagged commit, so running the build again produces the same bytes
       - name: Package extension
-        run: npx @vscode/vsce package
+        run: SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) npx @vscode/vsce package
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v7
@@ -46,13 +54,15 @@ jobs:
           path: '*.vsix'
           retention-days: 7
 
+  # The publishing jobs do not depend on each other: when one fails, the others still publish and the run
+  # is marked as failed. A rerun skips the stores that already have the version and
+  # uploads the same VSIX to the GitHub release again.
+
   # Publish to VS Code Marketplace
   publish-marketplace:
     name: Publish to VS Code Marketplace
     runs-on: ubuntu-latest
     needs: build
-    # A failure here must not block the other publishing jobs
-    continue-on-error: true
     permissions:
       contents: read
       id-token: write
@@ -69,15 +79,13 @@ jobs:
           name: vsix-package
 
       - name: Publish to Marketplace
-        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath *.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath *.vsix --skip-duplicate
 
   # Publish to Open VSX Registry
   publish-openvsx:
     name: Publish to Open VSX
     runs-on: ubuntu-latest
     needs: build
-    # A failure here must not block the other publishing jobs
-    continue-on-error: true
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -98,7 +106,7 @@ jobs:
           name: vsix-package
 
       - name: Publish to Open VSX
-        run: npx ovsx publish *.vsix
+        run: npx ovsx publish *.vsix --skip-duplicate
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
 
@@ -107,8 +115,6 @@ jobs:
     name: Create GitHub Release
     runs-on: ubuntu-latest
     needs: build
-    # A failure here must not block the other publishing jobs
-    continue-on-error: true
     permissions:
       contents: write
     steps:
@@ -119,10 +125,6 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: vsix-package
-
-      - name: Extract version from tag
-        id: get_version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
 
       - name: Create Release
         uses: softprops/action-gh-release@v3

@@ -92,7 +92,12 @@ The package script rebuilds `dist/` before creating the VSIX.
 
 ### Release Publishing
 
-Release tags trigger `.github/workflows/publish.yml`. The build job runs linting, production typechecking, unit tests, live Language Server tests, and packaging once to create one `vsix-package` artifact. The publishing jobs submit that same VSIX to the Visual Studio Marketplace and the verified `n2ns` namespace on Open VSX, while the release job attaches it to GitHub Releases. Keep publishing jobs artifact-based so all three channels receive the same tested bytes.
+Release tags trigger `.github/workflows/publish.yml`; it has no manual trigger. The build job stops when the tag does not match the version in `package.json`, then runs linting, production typechecking, unit tests, live Language Server tests, and packaging once to create one `vsix-package` artifact. The publishing jobs submit that same VSIX to the Visual Studio Marketplace and the verified `n2ns` namespace on Open VSX, while the release job attaches it to GitHub Releases. Keep publishing jobs artifact-based so all three channels receive the same tested bytes.
+
+When one channel fails, the others still publish and the run is marked as failed.
+
+- If the cause is outside the repository (a registry outage, an expired token), rerun the failed jobs. After 7 days the artifact is gone: rerun all jobs instead, which builds the same bytes again. Stores that already have the version are skipped.
+- If the cause is in the repository, release a new version. A rerun uses the tagged commit, and a tag that has been published is never moved.
 
 ---
 
