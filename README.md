@@ -104,6 +104,11 @@ For version history and release notes, see the [Changelog](CHANGELOG.md).
 
 **No data?** Run `Antigravity Panel: Connectivity Diagnostics`, check `Antigravity Panel: Show Logs`, or click **Restart** in the sidebar footer.
 
+## 🧰 More from N2NS Lab
+
+- **[PlanSwap](https://github.com/n2ns/plan-swap)**: running low on quota? Check what is left on your Claude Code and Codex accounts and switch with one click. Also switches Antigravity CLI accounts.
+- **[n2n-nexus](https://github.com/n2ns/n2n-nexus)**: let your Claude Code, Codex and Antigravity sessions message each other and hand over tasks.
+
 ## 🛠️ Available Commands
 
 Open Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and search for:
